@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Media Server</title>
+
+    <link rel="stylesheet" href="/static/base.css">
+    {% block css %}{% endblock %}
+</head>
+
+<body>
+
+<header class="topbar">
+
+    <div class="logo">
+        🎬 MediaServer
+    </div>
+
+    <div class="search-container">
+
+        <input type="text"
+               id="searchBox"
+               placeholder="Search videos, music, images..."
+               autocomplete="off">
+
+        <div id="searchSuggestions"
+             class="search-suggestions">
+        </div>
+
+    </div>
+
+</header>
+
+<div class="sidebar">
+    <a href="/">🏠 Home</a>
+    <a href="/music">🎵 Music</a>
+    <a href="/images">🖼 Photos</a>
+</div>
+
+<main class="content">
+    {% block content %}{% endblock %}
+</main>
+
+<script src="/static/js/search.js"></script>
+
+</body>
+</html>

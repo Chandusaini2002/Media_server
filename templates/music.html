@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block css %}
+<link rel="stylesheet" href="/static/music.css">
+{% endblock %}
+
+{% block content %}
+
+<h1 class="page-title">Music Player</h1>
+
+<button id="openModalBtn" class="floating-upload-btn">
+    + Upload Music
+</button>
+
+<div id="uploadModal" class="upload-modal">
+    <div class="upload-modal-content">
+        <span id="closeModalBtn" class="close-modal">&times;</span>
+        
+        <h2>Upload New Track</h2>
+
+        <form id="uploadForm" class="upload-form" enctype="multipart/form-data">
+            <div class="form-group">
+                <label>Select Audio (.mp3):</label>
+                <input type="file" name="music_file" accept=".mp3" required>
+            </div>
+        
+            <div class="form-group">
+                <label>Select Thumbnail (.jpg, .png):</label>
+                <input type="file" name="image_file" accept=".jpg,.jpeg,.png" required>
+            </div>
+        
+            <button type="submit" class="upload-btn-modern">
+                Upload Music
+            </button>
+        </form>
+
+        <div class="progress-container">
+            <div id="progressBar" class="progress-bar">0%</div>
+        </div>
+
+        <div id="uploadStatus"></div>
+    </div>
+</div>
+
+<div class="music-grid">
+    {% for song in songs %}
+    <div class="music-card" onclick="playMusic('/uploads/music/{{ song.name }}')">
+         <button class="delete-music-btn"
+            onclick="event.stopPropagation(); deleteMusic('{{ song.name }}')">
+
+        🗑
+
+    </button>
+
+        
+        <img src="/uploads/music_thumbnails/{{ song.thumbnail }}" class="thumb">
+        <div class="song-title">
+            {{ song.name }}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div id="musicPlayer" class="music-player"></div>
+
+<script src="/static/js/music.js"></script>
+
+{% endblock %}
