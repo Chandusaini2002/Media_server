@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm
 from django.core.paginator import Paginator
 from django.db import transaction, IntegrityError
-from django.db.models import Q, F, Value, CharField, Case, When, IntegerField
+from django.db.models import Q, F, Sum, Value, CharField, Case, When, IntegerField
 from django.db.models.functions import Cast, Concat, MD5
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
@@ -594,11 +594,13 @@ def media_action(request,pk):
                 path_for(m.key).unlink(missing_ok=True)
                 if m.thumb:path_for(m.thumb).unlink(missing_ok=True)
                 if m.playback:path_for(m.playback).unlink(missing_ok=True)
-                m.delete();messages.success(request,'File permanently deleted.');return redirect('/trash/')
+                m.delete();messages.success(request,'File permanently deleted.');return redirect('/settings/#trash' if request.POST.get('return_to')=='settings-trash' else '/trash/')
             else:raise ValueError('Unknown action')
             m.save();messages.success(request,'Changes saved.')
         except (ValueError,OSError) as e:messages.error(request,str(e))
-    return redirect('/trash/' if action in ('delete','restore') else '/library/')
+    if action in ('delete','restore'):
+        return redirect('/settings/#trash' if request.POST.get('return_to')=='settings-trash' else '/trash/')
+    return redirect('/library/')
 
 @login_required
 @require_POST
@@ -678,7 +680,25 @@ def profile(request):
                 from django.core.exceptions import ValidationError
                 if not isinstance(e,(ValidationError,ValueError,IntegrityError)):raise
                 messages.error(request,'Invalid or unavailable username.')
-    return render(request,'settings.html',{'password_form':password_form,'used':usage(request.user)})
+    trash_qs=Media.objects.filter(owner=request.user,deleted__isnull=False).order_by('-deleted','-id')
+    trash_days=SiteSettings.objects.values_list('trash_days',flat=True).first() or 30
+    accessible=allowed(request.user)
+    favorites_qs=accessible.filter(favorite__user=request.user).select_related('owner').order_by('-created','-id')
+    favorites_items=list(favorites_qs[:50])
+    history_qs=Progress.objects.filter(user=request.user,media__in=accessible).select_related('media','media__owner').order_by('-updated','-id')
+    return render(request,'settings.html',{
+        'password_form':password_form,
+        'used':usage(request.user),
+        'trash_items':list(trash_qs[:50]),
+        'trash_count':trash_qs.count(),
+        'trash_size':trash_qs.aggregate(total=Sum('size'))['total'] or 0,
+        'trash_days':trash_days,
+        'favorites_items':favorites_items,
+        'favorites_count':favorites_qs.count(),
+        'favorite_ids_json':json.dumps([str(m.pk) for m in favorites_items]),
+        'history_items':list(history_qs[:50]),
+        'history_count':history_qs.count(),
+    })
 
 @require_GET
 def stream(request,pk,asset='original'):

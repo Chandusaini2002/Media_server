@@ -151,6 +151,50 @@ class MediaServerTests(TestCase):
         # Resetting to 0 (finished video) persists cleanly.
         self.assertEqual(self.post_json(f'/media/{m.pk}/progress/',{'seconds':0}).status_code,200)
         self.assertEqual(self.client.get(f'/media/{m.pk}/').context['position'],0)
+
+    def test_settings_trash_section_isolated_and_redirects_back(self):
+        from django.utils import timezone
+        trashed=self.media(public=False)
+        trashed.deleted=timezone.now();trashed.save(update_fields=['deleted'])
+        other_trashed=self.media(owner=self.b,public=False)
+        other_trashed.deleted=timezone.now();other_trashed.save(update_fields=['deleted'])
+        res=self.client.get('/settings/')
+        self.assertEqual(res.status_code,200)
+        self.assertEqual(res.context['trash_count'],1)
+        self.assertEqual([m.pk for m in res.context['trash_items']],[trashed.pk])
+        self.assertContains(res,'data-stg-tab="trash"')
+        self.assertContains(res,'data-stg-panel="trash"')
+        # Restoring from Settings -> Trash returns to /settings/#trash
+        restore_res=self.client.post(f'/media/{trashed.pk}/action/',{'action':'restore','return_to':'settings-trash'})
+        self.assertRedirects(restore_res,'/settings/#trash',fetch_redirect_response=False)
+        trashed.refresh_from_db();self.assertIsNone(trashed.deleted);self.assertFalse(trashed.public)
+        # Re-trash and permanently delete from Settings -> Trash
+        trashed.deleted=timezone.now();trashed.save(update_fields=['deleted'])
+        del_res=self.client.post(f'/media/{trashed.pk}/action/',{'action':'delete','password':'Difficult-test-pass-428!','return_to':'settings-trash'})
+        self.assertRedirects(del_res,'/settings/#trash',fetch_redirect_response=False)
+        self.assertFalse(Media.objects.filter(pk=trashed.pk).exists())
+
+    def test_settings_favorites_and_history_sections(self):
+        from .models import Progress
+        fav=self.media(public=True,kind='video')
+        hist=self.media(public=True,kind='video')
+        Favorite.objects.create(user=self.a,media=fav)
+        Progress.objects.create(user=self.a,media=hist,seconds=95)
+        res=self.client.get('/settings/')
+        self.assertEqual(res.status_code,200)
+        self.assertEqual(res.context['favorites_count'],1)
+        self.assertEqual([m.pk for m in res.context['favorites_items']],[fav.pk])
+        self.assertEqual(res.context['history_count'],1)
+        self.assertEqual([h.media_id for h in res.context['history_items']],[hist.pk])
+        self.assertContains(res,'data-stg-tab="favorites"')
+        self.assertContains(res,'data-stg-tab="history"')
+        self.assertContains(res,'Saved at 95s')
+        # Sidebar no longer contains Favorites, History, or Logout links/forms.
+        html=res.content.decode()
+        sidebar=html[html.index('<aside id="sidebar">'):html.index('</aside>')]
+        self.assertNotIn('/favorites/',sidebar)
+        self.assertNotIn('/history/',sidebar)
+        self.assertNotIn('/logout/',sidebar)
     def test_login_throttle(self):
         self.client.logout()
         for _ in range(15):self.client.post('/login/',{'username':'alice','password':'wrong'})
