@@ -1,0 +1,182 @@
+{% extends 'base.html' %}{% block content %}
+<section class="pro-hero-banner">
+  <div class="pro-hero-left">
+    {% if user.avatar %}
+      <img class="pro-hero-avatar" src="/avatar/{{ user.username|urlencode }}/" alt="Your avatar">
+    {% else %}
+      <div class="pro-hero-avatar">{{ user.username|slice:':1'|upper }}</div>
+    {% endif %}
+    <div>
+      <span class="eyebrow">ACCOUNT &amp; SERVER CONTROL</span>
+      <h1>@{{ user.username }}</h1>
+      <p class="muted">{{ user.bio|default:'PU Media Server Member · Local Private Cloud' }}</p>
+    </div>
+  </div>
+  <div class="pro-hero-quota">
+    <div class="pro-quota-row">
+      <span>Library Quota</span>
+      <strong>{{ used|filesizeformat }} / {{ user.quota|filesizeformat }}</strong>
+    </div>
+    <div class="pro-quota-actions">
+      <a class="chip" href="/library/">▣ My Library</a>
+      <a class="chip" href="/upload/">↑ Upload</a>
+      {% if user.is_staff %}<a class="chip" href="/server-status/">🖥 Server Status</a>{% endif %}
+      <form method="post" action="/logout/" data-native style="display:inline;">
+        {% csrf_token %}
+        <button type="submit" class="chip danger-chip">↪ Log out</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<div class="profile-monitor-layout">
+  {% if user.is_staff %}
+  <aside class="panel sys-monitor" id="sysMonitor" aria-label="Raspberry Pi system monitor">
+    <div class="sys-head">
+      <div>
+        <span class="sys-badge"><i class="sys-dot"></i> LIVE TELEMETRY</span>
+        <h2>Server Health</h2>
+      </div>
+      <span class="sys-temp" id="sysTemp" title="CPU Temperature">🌡 -- °C</span>
+    </div>
+
+    <div class="sys-metric">
+      <div class="sys-row">
+        <span class="sys-label">⚡ CPU</span>
+        <strong class="sys-val" id="sysCpuVal">--%</strong>
+      </div>
+      <div class="sys-bar"><i id="sysCpuBar" class="c-cpu" style="width:0%"></i></div>
+      <div class="sys-sub"><span id="sysCpuMeta">Loading cores…</span><span id="sysLoad">Load: --</span></div>
+    </div>
+
+    <div class="sys-metric">
+      <div class="sys-row">
+        <span class="sys-label">🧠 RAM &amp; Swap</span>
+        <strong class="sys-val" id="sysRamVal">--%</strong>
+      </div>
+      <div class="sys-bar"><i id="sysRamBar" class="c-ram" style="width:0%"></i></div>
+      <div class="sys-sub"><span id="sysRamMeta">-- / --</span><span id="sysSwap">Swap: --</span></div>
+    </div>
+
+    <div class="sys-metric">
+      <div class="sys-row">
+        <span class="sys-label">📡 Network</span>
+        <strong class="sys-val" id="sysNetIface">LAN</strong>
+      </div>
+      <div class="sys-net-grid">
+        <div class="sys-net-box">
+          <small>↓ RX Speed</small>
+          <strong id="sysNetRx">0 B/s</strong>
+          <span id="sysNetRxTot">Total: --</span>
+        </div>
+        <div class="sys-net-box">
+          <small>↑ TX Speed</small>
+          <strong id="sysNetTx">0 B/s</strong>
+          <span id="sysNetTxTot">Total: --</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sys-metric">
+      <div class="sys-row">
+        <span class="sys-label">💾 Disk Storage</span>
+        <strong class="sys-val" id="sysDiskVal">--%</strong>
+      </div>
+      <div class="sys-bar"><i id="sysDiskBar" class="c-disk" style="width:0%"></i></div>
+      <div class="sys-sub"><span id="sysDiskMeta">-- / --</span><span id="sysDiskFree">Free: --</span></div>
+    </div>
+
+    <div class="sys-foot">
+      <span>⏱ Uptime: <strong id="sysUptime">--</strong></span>
+      <span>2s Live</span>
+    </div>
+  </aside>
+  {% endif %}
+
+  <section class="profile-forms-col">
+    <div class="pro-settings-grid">
+      <form class="panel stack pro-card" method="post" data-native>
+        {% csrf_token %}
+        <div class="pro-card-head">
+          <span class="pro-card-ico">👤</span>
+          <div>
+            <h2>Profile Identity</h2>
+            <p class="muted">Update your public creator handle and bio.</p>
+          </div>
+        </div>
+        <label>Username<input name="username" value="{{ user.username }}" required maxlength="150"></label>
+        <label>Bio<textarea name="bio" rows="3" maxlength="300" placeholder="Tell viewers about your channel…">{{ user.bio }}</textarea></label>
+        <button class="button">Save profile changes</button>
+      </form>
+
+      <form class="panel stack pro-card" method="post" action="/settings/avatar/" enctype="multipart/form-data" data-native>
+        {% csrf_token %}
+        <div class="pro-card-head">
+          <span class="pro-card-ico">🖼️</span>
+          <div>
+            <h2>Profile Avatar</h2>
+            <p class="muted">JPG, PNG, or WebP up to 2 MB.</p>
+          </div>
+        </div>
+        <label>Choose avatar image
+          <input name="avatar" type="file" accept="image/jpeg,image/png,image/webp" required>
+        </label>
+        <p class="muted" style="font-size:12.5px;margin:0;">Shown on your creator profile and comments. Never exposes private library files.</p>
+        <button class="button">Upload avatar</button>
+      </form>
+
+      <form class="panel stack pro-card pro-card-wide" method="post" data-native>
+        {% csrf_token %}
+        <div class="pro-card-head">
+          <span class="pro-card-ico">🔐</span>
+          <div>
+            <h2>Password &amp; Security</h2>
+            <p class="muted">Keep your Raspberry Pi server account protected.</p>
+          </div>
+        </div>
+        <input type="hidden" name="action" value="password">
+        {{ password_form.as_p }}
+        <button class="button">Update password</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  function fmtBytes(b){if(!b||b<0)return '0 B';var u=['B','KB','MB','GB','TB'],i=0;while(b>=1024&&i<u.length-1){b/=1024;i++;}return(i>=2?b.toFixed(1):Math.round(b))+' '+u[i];}
+  function fmtRate(bps){if(!bps||bps<1024)return Math.round(bps||0)+' B/s';if(bps<1048576)return(bps/1024).toFixed(1)+' KB/s';return(bps/1048576).toFixed(2)+' MB/s';}
+  function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);return(d?d+'d ':'')+(h?h+'h ':'')+m+'m';}
+  function setBar(id,pct){var el=document.getElementById(id);if(!el)return;el.style.width=Math.max(0,Math.min(100,pct||0))+'%';el.classList.toggle('warn',pct>=75&&pct<90);el.classList.toggle('crit',pct>=90);}
+  function poll(){
+    if(!document.getElementById('sysMonitor'))return;
+    fetch('/api/system/stats/',{credentials:'same-origin'})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(d){
+        if(!d)return;
+        document.getElementById('sysCpuVal').textContent=d.cpu_pct+'%';
+        setBar('sysCpuBar',d.cpu_pct);
+        document.getElementById('sysCpuMeta').textContent=d.cores+' CPU cores';
+        document.getElementById('sysLoad').textContent='Load: '+(d.load?d.load[0]:0);
+        document.getElementById('sysTemp').textContent=d.temp_c!=null?('🌡 '+d.temp_c+' °C'):'🌡 Active';
+        document.getElementById('sysRamVal').textContent=d.mem_pct+'%';
+        setBar('sysRamBar',d.mem_pct);
+        document.getElementById('sysRamMeta').textContent=fmtBytes(d.mem_used)+' / '+fmtBytes(d.mem_total);
+        document.getElementById('sysSwap').textContent='Swap: '+fmtBytes(d.swap_used);
+        document.getElementById('sysNetIface').textContent=(d.ifaces&&d.ifaces.length)?d.ifaces.slice(0,2).join(', '):'LAN';
+        document.getElementById('sysNetRx').textContent=fmtRate(d.net_rx_bps);
+        document.getElementById('sysNetTx').textContent=fmtRate(d.net_tx_bps);
+        document.getElementById('sysNetRxTot').textContent='Total: '+fmtBytes(d.net_rx_total);
+        document.getElementById('sysNetTxTot').textContent='Total: '+fmtBytes(d.net_tx_total);
+        document.getElementById('sysDiskVal').textContent=d.disk_pct+'%';
+        setBar('sysDiskBar',d.disk_pct);
+        document.getElementById('sysDiskMeta').textContent=fmtBytes(d.disk_used)+' / '+fmtBytes(d.disk_total);
+        document.getElementById('sysDiskFree').textContent='Free: '+fmtBytes(d.disk_free);
+        document.getElementById('sysUptime').textContent=fmtUp(d.uptime_sec||0);
+      }).catch(function(){});
+  }
+  poll();
+  var t=setInterval(function(){if(!document.getElementById('sysMonitor')){clearInterval(t);return;}poll();},2000);
+})();
+</script>
+{% endblock %}

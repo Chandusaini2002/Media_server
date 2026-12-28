@@ -1,0 +1,216 @@
+{% extends 'base.html' %}{% block content %}
+<div class="edit-topbar">
+  <a class="back" href="{% if item.owner == user %}/library/{% else %}/{% endif %}">← {% if item.owner == user %}Back to My Library{% else %}Back to Explore{% endif %}</a>
+  <div class="edit-badges">
+    <span class="pill">{{ item.get_kind_display }} · {{ item.ext_badge }}</span>
+    <span class="pill {% if item.public %}pill-public{% else %}pill-private{% endif %}">{% if item.public %}🌐 Public{% else %}🔒 Private{% endif %}</span>
+    <span class="pill">{{ item.size|filesizeformat }}</span>
+  </div>
+</div>
+
+<div class="watch-layout edit-studio-layout">
+  <section class="edit-preview-col">
+    {% if item.status == 'ready' %}
+    <div class="watch-player edit-media-box">
+      {% if item.kind == 'photo' %}
+        <img class="photo-view" src="{% url 'stream' item.pk %}" alt="{{ item.title }}">
+        <button class="fullscreen-photo">View fullscreen ⛶</button>
+      {% elif item.kind == 'music' %}
+        <div class="music-studio-preview">
+          {% if item.thumb %}
+            <img class="music-cover-art" src="{% url 'thumb' item.pk %}" alt="{{ item.title }} cover art">
+          {% else %}
+            <div class="album-art music-cover-fallback">♫</div>
+          {% endif %}
+          <audio controls preload="metadata" src="{% url 'stream' item.pk %}" style="width:100%;max-width:460px;margin:16px auto 0;display:block;"></audio>
+          <a class="chip" href="/music/?play={{ item.pk }}" data-native style="margin-top:12px;">♫ Open in Music Player</a>
+        </div>
+      {% elif item.kind == 'app' %}
+        <div class="file-hero app-hero">
+          <div class="file-icon">⊞</div>
+          <span class="pill">APPLICATION · {{ item.ext_badge }}</span>
+          <h2>{{ item.title }}</h2>
+          <p class="muted">{{ item.filename }} · {{ item.size|filesizeformat }} · {{ item.mime }}</p>
+          <a class="button" data-native download="{{ item.filename }}" href="{% url 'stream' item.pk %}?download=1">↓ Download App ({{ item.size|filesizeformat }})</a>
+        </div>
+      {% elif item.kind == 'file' %}
+        <div class="file-hero">
+          <div class="file-icon">📄</div>
+          <span class="pill">FILE · {{ item.ext_badge }}</span>
+          <h2>{{ item.title }}</h2>
+          <p class="muted">{{ item.filename }} · {{ item.size|filesizeformat }} · {{ item.mime }}</p>
+          <a class="button" data-native download="{{ item.filename }}" href="{% url 'stream' item.pk %}?download=1">↓ Download File ({{ item.size|filesizeformat }})</a>
+        </div>
+        {% if text_preview %}<pre class="text-preview">{{ text_preview }}</pre>{% endif %}
+      {% else %}
+        <video id="watchVideo" data-id="{{ item.pk }}" data-position="{{ position }}" controls playsinline preload="metadata" {% if item.thumb %}poster="{% url 'thumb' item.pk %}"{% endif %} src="{% url 'stream' item.pk %}"></video>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="empty">
+      <h2>{{ item.status|title }}</h2>
+      <p>{{ item.error|default:'Your file is in the processing queue. Refresh this page shortly.' }}</p>
+      <a class="button" href="{% url 'detail' item.pk %}">Refresh status</a>
+    </div>
+    {% endif %}
+
+    <div class="panel edit-info-card">
+      <div class="page-heading" style="margin:0;">
+        <div>
+          <h1 style="margin:0 0 4px;">{{ item.title }}</h1>
+          <p class="muted" style="margin:0;">
+            <a href="{% url 'creator' item.owner.username %}">@{{ item.owner.username }}</a> · {{ item.filename }} · {{ item.views_count }} view{{ item.views_count|pluralize }}
+          </p>
+        </div>
+        <button class="favorite chip" data-id="{{ item.pk }}">♡ Favorite</button>
+      </div>
+      {% if item.description %}<p class="description" style="margin:12px 0 0;">{{ item.description }}</p>{% endif %}
+      {% if item.status == 'ready' %}
+      <div class="toolbar" style="margin-top:14px;">
+        <a class="button" data-native download="{{ item.filename }}" href="{% url 'stream' item.pk %}?download=1">↓ Download to Device ({{ item.size|filesizeformat }})</a>
+        {% if item.kind == 'video' %}<a class="chip" href="/videos/?play={{ item.pk }}" data-native>▷ Watch on Videos Page</a>{% endif %}
+        {% if item.kind == 'short' %}<a class="chip" href="/shorts/?play={{ item.pk }}" data-native>ϟ Open in Shorts</a>{% endif %}
+      </div>
+      {% endif %}
+      {% if user.is_authenticated %}
+      <form class="inline-form" method="post" action="/playlists/action/" style="margin-top:14px;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add">
+        <input type="hidden" name="media" value="{{ item.pk }}">
+        <select name="playlist" required>
+          <option value="">Add to playlist…</option>
+          {% for p in playlists %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}
+        </select>
+        <button>Add</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="watch-sidebar edit-controls-col">
+    {% if item.owner == user %}
+    <aside class="panel stack edit-card">
+      <div class="edit-card-head">
+        <span class="eyebrow">COVER ART &amp; THUMBNAIL</span>
+        <h2 style="margin:2px 0 0;">{% if item.kind == 'music' %}Music Cover Thumbnail{% else %}Custom Thumbnail{% endif %}</h2>
+      </div>
+      <div class="thumb-upload-preview">
+        {% if item.thumb %}
+          <img id="thumbLivePreview" src="{% url 'thumb' item.pk %}" alt="Current cover thumbnail">
+        {% else %}
+          <div id="thumbLiveFallback" class="thumb-live-fallback">{% if item.kind == 'music' %}♫{% else %}🖼️{% endif %}</div>
+          <img id="thumbLivePreview" src="" alt="Preview" hidden>
+        {% endif %}
+        <div class="muted" style="font-size:12.5px;line-height:1.45;">
+          Upload a JPG, PNG, or WebP cover image (up to 5 MB). It appears in <b>My Library</b>, <b>Home</b>, and the <b>Music / Video</b> player.
+        </div>
+      </div>
+      <form class="stack" method="post" action="{% url 'media_thumbnail_upload' item.pk %}" enctype="multipart/form-data" data-native>
+        {% csrf_token %}
+        <label>Choose cover image
+          <input id="thumbFileInput" name="thumbnail" type="file" accept="image/jpeg,image/png,image/webp" required>
+        </label>
+        <button class="button">🖼️ Save Cover Thumbnail</button>
+      </form>
+    </aside>
+
+    <aside class="panel stack edit-card">
+      <div class="edit-card-head">
+        <span class="eyebrow">EDIT MEDIA DETAILS</span>
+        <h2 style="margin:2px 0 0;">Display Name &amp; Info</h2>
+      </div>
+      <form class="stack" method="post" action="{% url 'media_action' item.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit">
+        <label>Display title
+          <input name="title" value="{{ item.title }}" required maxlength="200" placeholder="Enter display title">
+        </label>
+        <label>Description
+          <textarea name="description" rows="4" maxlength="3000" placeholder="Write a description for viewers…">{{ item.description }}</textarea>
+        </label>
+        <button class="button">Save display details</button>
+      </form>
+    </aside>
+
+    <aside class="panel stack edit-card">
+      <div class="edit-card-head">
+        <span class="eyebrow">FILE &amp; ORGANIZATION</span>
+        <h2 style="margin:2px 0 0;">Rename &amp; Move</h2>
+      </div>
+      <form class="stack" method="post" action="{% url 'media_action' item.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="rename">
+        <label>File name (keep extension)
+          <input name="name" value="{{ item.filename }}" required maxlength="240">
+        </label>
+        <button>Rename file</button>
+      </form>
+      <form class="stack" method="post" action="{% url 'media_action' item.pk %}" style="margin-top:8px;padding-top:12px;border-top:1px solid var(--line);">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="move">
+        <label>Folder
+          <select name="folder">
+            <option value="">Library root</option>
+            {% for f in all_folders %}<option value="{{ f.pk }}"{% if item.folder_id == f.pk %} selected{% endif %}>{{ f.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <button>Move to folder</button>
+      </form>
+    </aside>
+
+    <aside class="panel stack edit-card">
+      <div class="edit-card-head">
+        <span class="eyebrow">VISIBILITY &amp; SHARING</span>
+        <h2 style="margin:2px 0 0;">{% if item.public %}Currently Public{% else %}Currently Private{% endif %}</h2>
+      </div>
+      <p class="muted" style="margin:0;font-size:13px;">
+        {% if item.public %}Visible to all users on Home, search, and category pages.{% else %}Only visible in your private Library unless shared.{% endif %}
+      </p>
+      <form class="stack" method="post" action="{% url 'media_action' item.pk %}">
+        {% csrf_token %}
+        {% if item.public %}
+          <button name="action" value="unpublish">🔒 Make private (hide from others)</button>
+        {% elif item.status == 'ready' %}
+          <button class="button" name="action" value="publish">🌐 Publish publicly for other users</button>
+        {% endif %}
+        {% if item.status == 'failed' %}<button name="action" value="retry">↻ Retry processing</button>{% endif %}
+      </form>
+      {% if not item.public %}{% if item.kind == "video" or item.kind == "short" %}
+        <a class="chip" href="/library/shared/?media={{ item.pk }}" style="text-align:center;">↗ Share privately with specific users</a>
+      {% endif %}{% endif %}
+    </aside>
+
+    <aside class="panel stack edit-card edit-danger-card">
+      <div class="edit-card-head">
+        <span class="eyebrow" style="color:#f87171;">DANGER ZONE</span>
+        <h2 style="margin:2px 0 0;">Remove File</h2>
+      </div>
+      <form class="stack" method="post" action="{% url 'media_action' item.pk %}">
+        {% csrf_token %}
+        {% if item.deleted %}
+          <button name="action" value="restore">↩ Restore privately</button>
+          <button name="action" value="delete" class="danger">✕ Delete permanently</button>
+        {% else %}
+          <button name="action" value="trash" class="danger">🗑 Move to Trash</button>
+        {% endif %}
+      </form>
+    </aside>
+    {% endif %}
+  </div>
+</div>
+<script>
+(function(){
+  var inp = document.getElementById('thumbFileInput');
+  var img = document.getElementById('thumbLivePreview');
+  var fb = document.getElementById('thumbLiveFallback');
+  if (!inp || !img) return;
+  inp.addEventListener('change', function(){
+    var f = inp.files && inp.files[0];
+    if (!f) return;
+    img.src = URL.createObjectURL(f);
+    img.hidden = false;
+    if (fb) fb.hidden = true;
+  });
+})();
+</script>
+{% endblock %}

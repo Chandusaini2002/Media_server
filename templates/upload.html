@@ -1,0 +1,82 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-heading">
+  <div>
+    <span class="eyebrow">UPLOAD TO PU MEDIA SERVER</span>
+    <h1>Upload videos, reels, music, photos, apps &amp; files</h1>
+    <p class="muted">Choose what you want to upload below, or use Auto-detect to upload up to 100 files at once.</p>
+  </div>
+  <a class="chip" href="/library/">My Library →</a>
+</div>
+
+<div class="upload-type-grid" id="uploadTypeGrid" role="group" aria-label="Choose upload category">
+  <button type="button" class="utype-card{% if selected_kind == 'auto' or not selected_kind %} active{% endif %}" data-kind="auto"><span class="ut-ico">✨</span><strong>Auto-detect</strong><small>Any file type</small></button>
+  <button type="button" class="utype-card{% if selected_kind == 'video' %} active{% endif %}" data-kind="video"><span class="ut-ico">🎬</span><strong>Video</strong><small>MP4, WebM, MOV, MKV</small></button>
+  <button type="button" class="utype-card{% if selected_kind == 'short' %} active{% endif %}" data-kind="short"><span class="ut-ico">⚡</span><strong>Reel / Short</strong><small>Vertical short video</small></button>
+  <button type="button" class="utype-card{% if selected_kind == 'music' %} active{% endif %}" data-kind="music"><span class="ut-ico">🎵</span><strong>Music / Audio</strong><small>MP3, M4A, WAV, FLAC</small></button>
+  <button type="button" class="utype-card{% if selected_kind == 'photo' %} active{% endif %}" data-kind="photo"><span class="ut-ico">🖼️</span><strong>Photo / Image</strong><small>JPG, PNG, WebP, GIF</small></button>
+  <button type="button" class="utype-card{% if selected_kind == 'app' %} active{% endif %}" data-kind="app"><span class="ut-ico">📦</span><strong>App / Installer</strong><small>APK, EXE, DMG, ZIP</small></button>
+  <button type="button" class="utype-card{% if selected_kind == 'file' %} active{% endif %}" data-kind="file"><span class="ut-ico">📄</span><strong>File / Document</strong><small>PDF, TXT, DOCX, Any</small></button>
+</div>
+
+<section id="uploader" class="panel">
+  <div class="upload-options">
+    <label>Media / File type
+      <select id="uploadKind">
+        <option value="auto"{% if selected_kind == 'auto' or not selected_kind %} selected{% endif %}>Auto-detect (Apps, Videos, Images, MP3, TXT, All files)</option>
+        <option value="video"{% if selected_kind == 'video' %} selected{% endif %}>Videos (MP4, WebM, MOV, MKV)</option>
+        <option value="short"{% if selected_kind == 'short' %} selected{% endif %}>Shorts / Reels (Vertical / Short Video)</option>
+        <option value="music"{% if selected_kind == 'music' %} selected{% endif %}>Music / MP3 (MP3, M4A, WAV, FLAC)</option>
+        <option value="photo"{% if selected_kind == 'photo' %} selected{% endif %}>Images / Photos (JPG, PNG, WebP, GIF)</option>
+        <option value="app"{% if selected_kind == 'app' %} selected{% endif %}>Apps (APK, EXE, DMG, DEB, MSI, IPA, ZIP…)</option>
+        <option value="file"{% if selected_kind == 'file' %} selected{% endif %}>All Files &amp; TXT / Docs (TXT, PDF, DOCX, ZIP, Any file)</option>
+      </select>
+    </label>
+    <label>Visibility
+      <select id="uploadVisibility">
+        <option value="public" selected>Public · Post on Home page</option>
+        <option value="private">Private · My Library only</option>
+      </select>
+    </label>
+    <label>Destination folder
+      <select id="uploadFolder">
+        <option value="">Library root</option>
+        {% for f in folders %}<option value="{{ f.pk }}">{{ f.name }} (#{{ f.pk }})</option>{% endfor %}
+      </select>
+    </label>
+  </div>
+  <label class="dropzone" id="dropzone">
+    <span>↑</span>
+    <h2>Drop your apps, media, or files here</h2>
+    <p>or click to choose files from your device</p>
+    <small>Up to {{ max_file|filesizeformat }} per file · Keep this tab open until uploads finish</small>
+    <input id="fileInput" type="file" multiple>
+  </label>
+  <div class="toolbar">
+    <button id="startUploads" class="button">Start uploads</button>
+    <button id="clearUploads">Clear completed</button>
+    <span id="queueSummary" class="muted">No files selected</span>
+  </div>
+  <div id="uploadQueue" aria-live="polite"></div>
+  <p class="muted">Apps, TXT, and general files become ready and downloadable immediately after upload. Videos and audio finish background processing in the worker.</p>
+</section>
+<script>
+(function(){
+  var grid = document.getElementById('uploadTypeGrid');
+  var sel = document.getElementById('uploadKind');
+  if (!grid || !sel) return;
+  function syncCards(val) {
+    Array.prototype.forEach.call(grid.querySelectorAll('.utype-card'), function(btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-kind') === val);
+    });
+  }
+  grid.addEventListener('click', function(e) {
+    var btn = e.target.closest('.utype-card');
+    if (!btn) return;
+    var k = btn.getAttribute('data-kind');
+    sel.value = k;
+    syncCards(k);
+  });
+  sel.addEventListener('change', function() { syncCards(sel.value); });
+})();
+</script>
+{% endblock %}

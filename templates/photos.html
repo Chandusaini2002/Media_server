@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumen Photos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Layout: sticky search header, memories strip, date-grouped square grid, full-screen viewer; bottom tab bar switches Photos and Collections. */
+:root {
+  --bg: #ffffff;
+  --fg: #1f2124;
+  --muted: #5f6368;
+  --surface: #f1f3f6;
+  --line: #e3e6ea;
+  --accent: #1a6fe0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e6effd;
+  --heart: #e0245e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121316; --fg: #e7e9ec; --muted: #9aa0a8; --surface: #1d2025; --line: #2b2f35;
+    --accent: #8db8ff; --accent-ink: #0b1b33; --accent-soft: #232f45; --heart: #ff7aa2; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121316; --fg: #e7e9ec; --muted: #9aa0a8; --surface: #1d2025; --line: #2b2f35;
+  --accent: #8db8ff; --accent-ink: #0b1b33; --accent-soft: #232f45; --heart: #ff7aa2; color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 14px/1.45 Roboto, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 96px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 12; background: var(--bg); }
+button { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { display: block; }
+.wrap { max-width: 1100px; margin: 0 auto; }
+
+.head { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 11; background: var(--bg); margin: 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 10px max(16px, env(safe-area-inset-left, 0px)) 8px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; background: var(--surface); border-radius: 999px; color: var(--muted); }
+.search svg { width: 20px; height: 20px; flex: none; }
+.search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; outline: none; }
+.search input::placeholder { color: var(--muted); }
+.search:focus-within { outline: 2px solid var(--accent); }
+.iconbtn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: none; cursor: pointer; display: grid; place-items: center; flex: none; }
+.iconbtn:hover { background: var(--surface); }
+.iconbtn svg { width: 22px; height: 22px; }
+.iconbtn.on { color: var(--heart); }
+.iconbtn.on svg { fill: currentColor; }
+.selbar { display: none; align-items: center; gap: 4px; height: 48px; }
+.selbar b { flex: 1; font-size: 18px; font-weight: 500; }
+body.selecting .selbar { display: flex; }
+body.selecting .searchrow { display: none; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+body.selecting .chips { display: none; }
+.chip { flex: none; border: 1px solid var(--line); background: none; border-radius: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 500; }
+
+h2 { font-size: 17px; font-weight: 500; margin: 18px 0 10px; }
+.mem { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: none; }
+.mem::-webkit-scrollbar { display: none; }
+.card { position: relative; flex: none; width: 132px; aspect-ratio: 3 / 4; border: 0; padding: 0; border-radius: 16px; overflow: hidden; cursor: pointer; background: var(--surface); text-align: left; }
+.card svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 10px 10px; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, 0.7)); font-weight: 500; font-size: 13px; line-height: 1.25; }
+.card .cap small { display: block; font-weight: 400; opacity: 0.85; font-size: 11px; }
+
+.day h3 { margin: 22px 0 8px; font-size: 14px; font-weight: 500; display: flex; align-items: baseline; gap: 8px; }
+.day h3 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--min, 112px), 1fr)); gap: 3px; }
+.tile { position: relative; padding: 0; border: 0; aspect-ratio: 1; background: var(--surface); cursor: pointer; border-radius: 3px; overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tile svg.art { width: 100%; height: 100%; transition: transform 0.15s; }
+.tile .fav { position: absolute; left: 6px; bottom: 6px; width: 16px; height: 16px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); display: none; }
+.tile.isfav .fav { display: block; }
+.tile .fav svg { width: 100%; height: 100%; fill: currentColor; }
+.tile .chk { position: absolute; left: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, 0.18); display: none; place-items: center; color: transparent; }
+.tile .chk svg { width: 14px; height: 14px; }
+body.selecting .tile .chk { display: grid; }
+.tile.sel svg.art { transform: scale(0.84); border-radius: 8px; }
+.tile.sel { background: var(--accent-soft); }
+.tile.sel .chk { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.empty { text-align: center; padding: 60px 0; color: var(--muted); }
+.empty button { margin-top: 12px; }
+.pill { border: 1px solid var(--line); background: none; border-radius: 999px; padding: 8px 18px; cursor: pointer; color: var(--accent); font-weight: 500; }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.coll { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; display: grid; gap: 6px; min-width: 0; }
+.coll .cover { aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--surface); display: grid; place-items: center; color: var(--muted); }
+.coll .cover svg.art { width: 100%; height: 100%; }
+.coll .cover svg.big { width: 36px; height: 36px; }
+.coll b { font-weight: 500; }
+.coll small { color: var(--muted); display: block; }
+.backup { margin-top: 20px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 8px; }
+.backup .t { height: 6px; background: var(--surface); border-radius: 9px; overflow: hidden; }
+.backup .t i { display: block; height: 100%; background: var(--accent); border-radius: 9px; }
+
+.nav { position: fixed; z-index: 13; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); display: flex; justify-content: center; gap: 8px; padding: 6px max(16px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)); }
+.nav button { flex: 1; max-width: 220px; border: 0; background: none; cursor: pointer; display: grid; justify-items: center; gap: 2px; padding: 4px 0; font-size: 12px; color: var(--muted); border-radius: 12px; }
+.nav button svg { width: 24px; height: 24px; padding: 0; }
+.nav button[aria-current="page"] { color: var(--accent); font-weight: 500; }
+.nav button[aria-current="page"] span.pillbg { background: var(--accent-soft); }
+.pillbg { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+
+.toast { position: fixed; z-index: 40; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 12px); background: #2b2d31; color: #fff; padding: 10px 14px 10px 18px; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; max-width: calc(100vw - 32px); display: flex; gap: 14px; align-items: center; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.toast button { border: 0; background: none; color: #9cc4ff; font-weight: 500; cursor: pointer; padding: 4px 6px; }
+
+/* viewer: always black, whatever the page theme */
+.lb { position: fixed; inset: 0; z-index: 30; background: #000; color: #fff; display: none; flex-direction: column; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+.lb.open { display: flex; }
+.lb .bar { display: flex; align-items: center; gap: 6px; padding: 8px max(8px, env(safe-area-inset-left, 0px)); }
+.lb .bar .ttl { flex: 1; text-align: center; font-size: 13px; line-height: 1.3; }
+.lb .bar .ttl small { display: block; opacity: 0.7; }
+.lb .iconbtn { color: #fff; }
+.lb .iconbtn:hover { background: rgba(255, 255, 255, 0.12); }
+.lb .iconbtn.on { color: #ff7aa2; }
+.lb .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; display: grid; place-items: center; }
+.lb .stage svg { width: 100%; height: 100%; transition: transform 0.2s; }
+.lb .stage svg.drag { transition: none; }
+.lb .stage .navbtn { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; display: none; place-items: center; }
+.lb .stage .navbtn.l { left: 12px; } .lb .stage .navbtn.r { right: 12px; }
+@media (hover: hover) { .lb .stage .navbtn { display: grid; } }
+.lb .tools { display: flex; justify-content: center; gap: 24px; padding: 6px 0 10px; }
+.lb .count { text-align: center; font-size: 12px; opacity: 0.7; padding-bottom: 2px; font-variant-numeric: tabular-nums; }
+.info { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--surface); color: var(--fg); border-radius: 18px 18px 0 0; padding: 18px max(20px, env(safe-area-inset-left, 0px)) calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateY(100%); transition: transform 0.25s; visibility: hidden; max-width: 560px; margin: 0 auto; }
+.info.open { transform: none; visibility: visible; }
+.info h4 { margin: 0 0 12px; font-size: 16px; font-weight: 500; }
+.info dl { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 12px; }
+.info dt { color: var(--muted); }
+.info dd { margin: 0; overflow-wrap: anywhere; }
+.info .chips { padding: 0; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.pu-photo-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.pu-photo-link { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--fg); text-decoration: none; font-size: 13px; font-weight: 500; border: 1px solid var(--line); }
+.pu-photo-link:hover { border-color: var(--accent); color: var(--accent); }
+.pu-photo-link.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tile img.art, .coll .cover img.art { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.15s; }
+.lb .stage img.big { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.2s; }
+
+</style>
+
+<div class="wrap">
+  <header class="head">
+    <div class="row searchrow">
+      <button class="iconbtn pu-menu-btn" type="button" aria-label="Open navigation menu" title="Navigate pages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" type="search" placeholder="Search your photos" aria-label="Search your photos" autocomplete="off"></label>
+      {% if user.is_staff %}<a class="pu-sys-pill" id="puSysPill" href="/server-status/" title="Admin Server Status (Click for full telemetry)"><span class="sp-item" title="CPU Temperature">🌡 <b data-sys="temp">--</b></span><span class="sp-item" title="CPU Usage">⚡ <b data-sys="cpu">--</b></span><span class="sp-item" title="RAM / Memory Usage">🧠 <b data-sys="ram">--</b></span><span class="sp-item" title="Disk Storage Usage">💾 <b data-sys="disk">--</b></span><span class="sp-item" title="Network RX / TX Speed">📡 <b data-sys="net">--</b></span><span class="sp-item" title="Server Uptime">⏱ <b data-sys="up">--</b></span></a>{% endif %}
+      <button class="iconbtn" id="dens" type="button" aria-label="Change grid size"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
+    </div>
+    <div class="selbar">
+      <button class="iconbtn" id="selclose" type="button" aria-label="Cancel selection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      <b id="selcount">1 selected</b>
+      <button class="iconbtn" id="selfav" type="button" aria-label="Favourite selected"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
+      <button class="iconbtn" id="selshare" type="button" aria-label="Share selected"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>
+      <button class="iconbtn" id="seldel" type="button" aria-label="Move selected to bin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Filter photos"></div>
+  </header>
+
+  <main id="view"></main>
+</div>
+
+<nav class="nav" aria-label="Sections">
+  <button type="button" id="tabP" aria-current="page"><span class="pillbg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg></span>Photos</button>
+  <button type="button" id="tabC"><span class="pillbg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>Collections</button>
+</nav>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <div class="bar">
+    <button class="iconbtn" id="lbclose" type="button" aria-label="Close viewer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="ttl" id="lbttl"></div>
+    <button class="iconbtn" id="lbinfo" type="button" aria-label="Details"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></button>
+  </div>
+  <div class="stage" id="stage">
+    <button class="navbtn l" id="lbprev" type="button" aria-label="Previous photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button class="navbtn r" id="lbnext" type="button" aria-label="Next photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+  </div>
+  <div class="count" id="lbcount"></div>
+  <div class="tools">
+    <button class="iconbtn" id="lbshare" type="button" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>
+    <button class="iconbtn" id="lbfav" type="button" aria-label="Favourite" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
+    <button class="iconbtn" id="lbdel" type="button" aria-label="Move to bin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+  </div>
+  <div class="info" id="info"><h4>Details</h4><dl id="infodl"></dl></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="tmsg"></span><button type="button" id="tact" hidden></button></div>
+
+<script id="serverPhotosData" type="application/json">{{ server_photos_json|default:"[]"|safe }}</script>
+<script>
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var HEART = '<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+
+  function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function pick(r, a) { return a[Math.floor(r() * a.length)]; }
+  function lin(id, stops) { return '<linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">' + stops.map(function (s) { return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"' + (s[2] != null ? ' stop-opacity="' + s[2] + '"' : '') + '/>'; }).join('') + '</linearGradient>'; }
+
+  var painters = {
+    sunset: function (r, u) {
+      var T = pick(r, ['#2b1b4a', '#1d2b64', '#3a1c5a']), M = pick(r, ['#c4506b', '#e0607e', '#d9536f']), B = pick(r, ['#ffb86b', '#ffd27a', '#ffa45b']);
+      return '<defs>' + lin('a' + u, [[0, T], [0.55, M], [1, B]]) + '</defs><rect width="400" height="300" fill="url(#a' + u + ')"/>' +
+        '<circle cx="' + (110 + r() * 180).toFixed(0) + '" cy="' + (165 + r() * 25).toFixed(0) + '" r="' + (30 + r() * 18).toFixed(0) + '" fill="#fff2c4"/>' +
+        '<path d="M0 235 Q100 ' + (195 + r() * 30).toFixed(0) + ' 200 228 T400 218 V300 H0Z" fill="#4a1d44"/>' +
+        '<path d="M0 266 Q120 ' + (238 + r() * 20).toFixed(0) + ' 230 258 T400 252 V300 H0Z" fill="#1d0f2a"/>';
+    },
+    sea: function (r, u) {
+      var hz = 130 + r() * 30, w = '', i;
+      for (i = 0; i < 7; i++) {
+        var y = hz + 18 + i * 22 + r() * 6;
+        w += '<path d="M' + (-20 + r() * 20).toFixed(0) + ' ' + y.toFixed(0) + ' q25 -7 50 0' + ' t50 0'.repeat(9) + '" stroke="#fff" stroke-opacity=".35" stroke-width="2" fill="none"/>';
+      }
+      var bx = 80 + r() * 240;
+      return '<defs>' + lin('a' + u, [[0, '#8fd0ff'], [1, '#e9f7ff']]) + lin('b' + u, [[0, '#2a8fbd'], [1, '#0b3a63']]) + '</defs>' +
+        '<rect width="400" height="300" fill="url(#a' + u + ')"/><circle cx="' + (60 + r() * 280).toFixed(0) + '" cy="' + hz.toFixed(0) + '" r="24" fill="#fff7d9"/>' +
+        '<rect y="' + hz.toFixed(0) + '" width="400" height="' + (300 - hz).toFixed(0) + '" fill="url(#b' + u + ')"/>' + w +
+        '<polygon points="' + bx.toFixed(0) + ',' + (hz + 40).toFixed(0) + ' ' + (bx + 26).toFixed(0) + ',' + (hz + 40).toFixed(0) + ' ' + (bx + 4).toFixed(0) + ',' + (hz + 4).toFixed(0) + '" fill="#fff"/>' +
+        '<rect x="' + (bx - 8).toFixed(0) + '" y="' + (hz + 40).toFixed(0) + '" width="44" height="7" rx="3" fill="#3a2a22"/>';
+    },
+    mountains: function (r, u) {
+      function ridge(y0, yr, w) {
+        var pk = [], pts = ['-20,300'], x, y;
+        for (x = -20; x <= 420; x += w) { y = y0 + r() * yr; pk.push([x, y]); pts.push(x + ',' + y.toFixed(0)); pts.push((x + w / 2) + ',' + (y + 40 + r() * 40).toFixed(0)); }
+        pts.push('420,300'); return { pts: pts.join(' '), pk: pk };
+      }
+      var back = ridge(95, 55, 90), front = ridge(165, 45, 70), snow = '';
+      back.pk.forEach(function (p) { if (p[1] < 125) snow += '<polygon points="' + (p[0] - 16) + ',' + (p[1] + 26).toFixed(0) + ' ' + p[0] + ',' + p[1].toFixed(0) + ' ' + (p[0] + 16) + ',' + (p[1] + 26).toFixed(0) + '" fill="#fff" opacity=".92"/>'; });
+      return '<defs>' + lin('a' + u, [[0, '#6ea8ff'], [1, '#dff0ff']]) + '</defs><rect width="400" height="300" fill="url(#a' + u + ')"/>' +
+        '<polygon points="' + back.pts + '" fill="#7f95b8"/>' + snow + '<polygon points="' + front.pts + '" fill="#3c4f73"/>';
+    },
+    city: function (r, u) {
+      var x = 0, s = '', w, h, wy, wx;
+      while (x < 400) {
+        w = 24 + r() * 26; h = 70 + r() * 150;
+        s += '<rect x="' + x.toFixed(0) + '" y="' + (300 - h).toFixed(0) + '" width="' + w.toFixed(0) + '" height="' + h.toFixed(0) + '" fill="#120f2b"/>';
+        for (wy = 300 - h + 8; wy < 290; wy += 12) for (wx = x + 5; wx < x + w - 6; wx += 9) if (r() > 0.62) s += '<rect x="' + wx.toFixed(0) + '" y="' + wy.toFixed(0) + '" width="4" height="5" fill="#ffd37a"/>';
+        x += w + 2;
+      }
+      return '<defs>' + lin('a' + u, [[0, '#1b1840'], [0.7, '#8a3f7a'], [1, '#e36a8a']]) + '</defs><rect width="400" height="300" fill="url(#a' + u + ')"/>' + s;
+    },
+    forest: function (r, u) {
+      function row(y, n, h, w, fill) {
+        var s = '', i, x, hh;
+        for (i = 0; i < n; i++) {
+          x = (i + 0.5) * 400 / n + (r() - 0.5) * 20; hh = h * (0.8 + r() * 0.4);
+          s += '<polygon points="' + x.toFixed(0) + ',' + (y - hh).toFixed(0) + ' ' + (x - w * 0.7).toFixed(0) + ',' + (y - hh * 0.45).toFixed(0) + ' ' + (x + w * 0.7).toFixed(0) + ',' + (y - hh * 0.45).toFixed(0) + '" fill="' + fill + '"/>' +
+            '<polygon points="' + x.toFixed(0) + ',' + (y - hh * 0.72).toFixed(0) + ' ' + (x - w).toFixed(0) + ',' + y + ' ' + (x + w).toFixed(0) + ',' + y + '" fill="' + fill + '"/>';
+        }
+        return s;
+      }
+      return '<defs>' + lin('a' + u, [[0, '#cfe9b5'], [1, '#6fa56f']]) + lin('f' + u, [[0, '#fff', 0], [0.5, '#fff', 0.4], [1, '#fff', 0]]) + '</defs>' +
+        '<rect width="400" height="300" fill="url(#a' + u + ')"/>' + row(200, 12, 90, 20, '#3a7a52') + '<rect y="130" width="400" height="110" fill="url(#f' + u + ')"/>' +
+        row(250, 8, 130, 30, '#24593b') + row(305, 5, 190, 44, '#143726');
+    },
+    bloom: function (r, u) {
+      var s = '', i, k, n, cx, cy, pr, col;
+      for (i = 0; i < 9; i++) s += '<circle cx="' + (r() * 400).toFixed(0) + '" cy="' + (r() * 300).toFixed(0) + '" r="' + (6 + r() * 18).toFixed(0) + '" fill="#fff" opacity=".08"/>';
+      for (n = 0; n < 3; n++) {
+        cx = 70 + r() * 260; cy = 80 + r() * 140; pr = 18 + r() * 18; col = pick(r, ['#ff6b9a', '#ffa14a', '#ff7ad9', '#ffd166']);
+        for (k = 0; k < 8; k++) s += '<ellipse cx="' + cx.toFixed(0) + '" cy="' + (cy - pr).toFixed(0) + '" rx="' + (pr * 0.32).toFixed(1) + '" ry="' + pr.toFixed(1) + '" fill="' + col + '" opacity=".88" transform="rotate(' + (k * 45) + ' ' + cx.toFixed(0) + ' ' + cy.toFixed(0) + ')"/>';
+        s += '<circle cx="' + cx.toFixed(0) + '" cy="' + cy.toFixed(0) + '" r="' + (pr * 0.3).toFixed(1) + '" fill="#ffe9a6"/>';
+      }
+      return '<defs><radialGradient id="a' + u + '" cx=".5" cy=".4" r=".8"><stop offset="0" stop-color="#2a1747"/><stop offset="1" stop-color="#0d0718"/></radialGradient></defs><rect width="400" height="300" fill="url(#a' + u + ')"/>' + s;
+    }
+  };
+  var LABEL = { sunset: 'Sunset', sea: 'Sea', mountains: 'Mountains', city: 'City', forest: 'Forest', bloom: 'Bloom' };
+  var PLACE = { sunset: 'Desert ridge', sea: 'Harbour', mountains: 'Alpine pass', city: 'Old town', forest: 'Pine hollow', bloom: 'Garden' };
+  var TYPES = Object.keys(LABEL);
+  function art(p, uid, fit, cls) {
+    if (p.src) {
+      return '<img class="' + (cls || 'art') + '" src="' + p.src + '" alt="' + (p.title || p.label) + '">';
+    }
+    return '<svg class="' + (cls || 'art') + '" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid ' + (fit || 'slice') + '" role="img" aria-label="' + LABEL[p.type] + ' photo">' + painters[p.type](rng(p.seed), uid) + '</svg>';
+  }
+
+  /* data */
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var offs = [];
+  var photos = offs.map(function (o, i) {
+    var d = new Date(today.getTime()); d.setDate(d.getDate() - o); d.setHours(7 + (i * 3) % 13, (i * 17) % 60);
+    var type = TYPES[(i * 5 + (i >> 2)) % 6];
+    return { id: i + 1, type: type, seed: 1000 + i * 37, date: d, fav: i % 7 === 3, label: LABEL[type], place: PLACE[type] };
+  });
+  function sortPhotos() { photos.sort(function (a, b) { return b.date - a.date; }); }
+  var serverPhotos = [];
+  try {
+    serverPhotos = JSON.parse(document.getElementById('serverPhotosData').textContent || '[]');
+  } catch (e) {}
+  serverPhotos.forEach(function (sp, idx) {
+    photos.unshift({
+      id: 10000 + idx,
+      type: sp.type || 'sunset',
+      seed: 5000 + idx * 41,
+      date: new Date(),
+      fav: false,
+      label: sp.title || 'Uploaded',
+      place: sp.owner || 'PU',
+      title: sp.title,
+      src: sp.src,
+      download_url: sp.download_url,
+      filename: sp.filename,
+      size_label: sp.size_label
+    });
+  });
+  sortPhotos();
+  var byId = function (id) { return photos.filter(function (p) { return p.id === id; })[0]; };
+
+  var f = { type: '', fav: false, q: '' }, view = 'photos', sel = [], bin = [];
+  var mins = ['112px', '84px', '168px'], minIdx = 0;
+
+  function visible() {
+    return photos.filter(function (p) {
+      if (f.fav && !p.fav) return false;
+      if (f.type && p.type !== f.type) return false;
+      if (f.q && (p.label + ' ' + p.place).toLowerCase().indexOf(f.q) < 0) return false;
+      return true;
+    });
+  }
+  function dayLabel(d) {
+    var diff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    if (diff === 0) return 'Today';
+    if (diff === 1) return 'Yesterday';
+    return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
+  }
+
+  /* chips */
+  function renderChips() {
+    var items = [['', 'All'], ['fav', 'Favourites']].concat(TYPES.map(function (t) { return [t, LABEL[t]]; }));
+    $('#chips').innerHTML = items.map(function (it) {
+      var on = it[0] === 'fav' ? f.fav : (it[0] === '' ? !f.fav && !f.type : f.type === it[0]);
+      return '<button type="button" class="chip" data-c="' + it[0] + '" aria-pressed="' + on + '">' + it[1] + '</button>';
+    }).join('');
+  }
+  $('#chips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-c]'); if (!b) return;
+    var c = b.dataset.c; f.fav = c === 'fav'; f.type = (c && c !== 'fav') ? c : '';
+    go('photos');
+  });
+  $('#q').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (view !== 'photos') go('photos'); else render(); });
+
+  /* grid */
+  function tile(p) {
+    return '<button type="button" class="tile' + (p.fav ? ' isfav' : '') + (sel.indexOf(p.id) > -1 ? ' sel' : '') + '" data-id="' + p.id + '" aria-label="' + p.label + ' photo, ' + dayLabel(p.date) + '">' +
+      art(p, 't' + p.id) + '<span class="fav">' + HEART + '</span><span class="chk">' + CHECK + '</span></button>';
+  }
+  function memories() {
+    var wk = photos.filter(function (p) { return (today - p.date) < 7 * 864e5 + 864e5; });
+    var sets = [
+      { t: 'This week', s: wk.length + ' photos', ids: wk },
+      { t: 'Sea breezes', s: 'Harbour days', ids: photos.filter(function (p) { return p.type === 'sea'; }) },
+      { t: 'Golden hours', s: 'Sunsets', ids: photos.filter(function (p) { return p.type === 'sunset'; }) },
+      { t: 'Up high', s: 'Alpine pass', ids: photos.filter(function (p) { return p.type === 'mountains'; }) }
+    ].filter(function (m) { return m.ids.length; });
+    window.__mem = sets;
+    return '<h2>Memories</h2><div class="mem">' + sets.map(function (m, i) {
+      return '<button type="button" class="card" data-m="' + i + '" aria-label="' + m.t + '">' + art(m.ids[0], 'm' + i) + '<span class="cap">' + m.t + '<small>' + m.s + '</small></span></button>';
+    }).join('') + '</div>';
+  }
+  function renderPhotos() {
+
+    if (!photos.length) {
+      return '<div class="empty" style="padding:100px 20px;text-align:center;"><span style="font-size:42px;display:block;margin-bottom:12px;color:var(--muted)">▧</span><p style="font-size:18px;font-weight:600;margin:0 0 6px;color:var(--fg)">No photos yet</p><small class="muted">Photos and images will appear here once added to PU.</small></div>';
+    }
+
+    var list = visible(), html = '';
+    if (!f.q && !f.type && !f.fav && list.length) html += memories();
+    if (!list.length) {
+      return '<div class="empty"><p>No photos match this search.</p><button class="pill" type="button" data-clear="1">Clear filters</button></div>';
+    }
+    var groups = [], last = '';
+    list.forEach(function (p) {
+      var k = p.date.toDateString();
+      if (k !== last) { groups.push({ k: k, d: p.date, items: [] }); last = k; }
+      groups[groups.length - 1].items.push(p);
+    });
+    html += groups.map(function (g) {
+      return '<section class="day"><h3>' + dayLabel(g.d) + '<small>' + g.items.length + (g.items.length === 1 ? ' photo' : ' photos') + '</small></h3><div class="grid">' + g.items.map(tile).join('') + '</div></section>';
+    }).join('');
+    return html;
+  }
+  function renderCollections() {
+    var favs = photos.filter(function (p) { return p.fav; });
+    var cards = '<button type="button" class="coll" data-col="fav"><span class="cover">' + (favs[0] ? art(favs[0], 'cf') : '<svg class="big" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>') + '</span><b>Favourites</b><small>' + favs.length + ' items</small></button>';
+    TYPES.forEach(function (t) {
+      var ps = photos.filter(function (p) { return p.type === t; });
+      if (!ps.length) return;
+      cards += '<button type="button" class="coll" data-col="' + t + '"><span class="cover">' + art(ps[0], 'c' + t) + '</span><b>' + LABEL[t] + '</b><small>' + ps.length + ' items · ' + PLACE[t] + '</small></button>';
+    });
+    var pct = Math.round(photos.length / 150 * 100 + 8);
+    return '<h2>Collections</h2><div class="cols">' + cards + '</div><div class="backup"><b>Backup is on</b><div class="t"><i style="width:' + pct + '%"></i></div><span style="color:var(--muted)">' + photos.length + ' photos backed up on this demo library.</span></div>';
+  }
+  function render() {
+    renderChips();
+    $('#view').innerHTML = view === 'photos' ? renderPhotos() : renderCollections();
+    $('#tabP').setAttribute('aria-current', view === 'photos' ? 'page' : 'false');
+    $('#tabC').setAttribute('aria-current', view === 'collections' ? 'page' : 'false');
+    $('.head .chips').style.display = view === 'photos' ? '' : 'none';
+    document.body.classList.toggle('selecting', sel.length > 0);
+    $('#selcount').textContent = sel.length + ' selected';
+  }
+  function go(v) { view = v; if (v === 'collections') { sel = []; } window.scrollTo(0, 0); render(); }
+  $('#tabP').addEventListener('click', function () { f = { type: '', fav: false, q: '' }; $('#q').value = ''; go('photos'); });
+  $('#tabC').addEventListener('click', function () { go('collections'); });
+  $('#dens').addEventListener('click', function () { minIdx = (minIdx + 1) % mins.length; document.documentElement.style.setProperty('--min', mins[minIdx]); });
+
+  /* toast */
+  var tt, toastEl = $('#toast'), tact = $('#tact'), tfn = null;
+  function toast(m, label, fn) {
+    $('#tmsg').textContent = m; tfn = fn || null;
+    tact.hidden = !label; tact.textContent = label || '';
+    toastEl.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { toastEl.classList.remove('show'); }, label ? 5000 : 2200);
+  }
+  tact.addEventListener('click', function () { if (tfn) tfn(); toastEl.classList.remove('show'); });
+
+  /* selection */
+  function toggleSel(id) { var i = sel.indexOf(id); if (i > -1) sel.splice(i, 1); else sel.push(id); render(); }
+  var pressTimer, longDone = false;
+  var view$ = $('#view');
+  view$.addEventListener('pointerdown', function (e) {
+    var t = e.target.closest('.tile'); if (!t) return;
+    longDone = false; clearTimeout(pressTimer);
+    pressTimer = setTimeout(function () { longDone = true; toggleSel(+t.dataset.id); }, 450);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel', 'pointermove'].forEach(function (ev) {
+    view$.addEventListener(ev, function (e) { if (ev === 'pointermove' && Math.abs(e.movementX) + Math.abs(e.movementY) < 3) return; clearTimeout(pressTimer); });
+  });
+  view$.addEventListener('contextmenu', function (e) { if (e.target.closest('.tile')) e.preventDefault(); });
+  view$.addEventListener('click', function (e) {
+    if (e.target.closest('[data-clear]')) { f = { type: '', fav: false, q: '' }; $('#q').value = ''; render(); return; }
+    var col = e.target.closest('[data-col]');
+    if (col) { var c = col.dataset.col; f = { type: c === 'fav' ? '' : c, fav: c === 'fav', q: '' }; $('#q').value = ''; go('photos'); return; }
+    var m = e.target.closest('[data-m]');
+    if (m) { var set = window.__mem[+m.dataset.m]; openLb(set.ids.map(function (p) { return p.id; }), 0); return; }
+    var t = e.target.closest('.tile');
+    if (!t) return;
+    if (longDone) { longDone = false; return; }
+    var id = +t.dataset.id;
+    if (sel.length) { toggleSel(id); return; }
+    var ids = visible().map(function (p) { return p.id; });
+    openLb(ids, ids.indexOf(id));
+  });
+  $('#selclose').addEventListener('click', function () { sel = []; render(); });
+  $('#selfav').addEventListener('click', function () {
+    var all = sel.every(function (id) { return byId(id).fav; });
+    sel.forEach(function (id) { byId(id).fav = !all; });
+    toast(all ? 'Removed from favourites' : 'Added to favourites'); sel = []; render();
+  });
+  $('#selshare').addEventListener('click', function () { toast('Sharing is not available in this demo'); });
+  $('#seldel').addEventListener('click', function () { var ids = sel.slice(); sel = []; remove(ids); });
+
+  function remove(ids) {
+    var removed = [];
+    ids.forEach(function (id) { var p = byId(id); if (p) { removed.push(p); photos.splice(photos.indexOf(p), 1); } });
+    render();
+    toast(removed.length + (removed.length === 1 ? ' photo' : ' photos') + ' moved to bin', 'Undo', function () {
+      removed.forEach(function (p) { photos.push(p); }); sortPhotos(); render(); if (lb.classList.contains('open')) { lbIds = lbIds.concat(removed.map(function (p) { return p.id; })); }
+    });
+  }
+
+  /* viewer */
+  var lb = $('#lb'), stage = $('#stage'), lbIds = [], lbIdx = 0, zoom = 1, infoOpen = false;
+  function cur() { return byId(lbIds[lbIdx]); }
+  function showLb(dir) {
+    var p = cur(); if (!p) { closeLb(); return; }
+    var old = $('svg', stage); if (old) old.remove();
+    stage.insertAdjacentHTML('afterbegin', art(p, 'L' + p.id, 'meet', 'big'));
+    var s = $('svg', stage); zoom = 1;
+    if (dir) { s.style.transition = 'none'; s.style.transform = 'translateX(' + (dir * 40) + 'px)'; s.style.opacity = '0'; requestAnimationFrame(function () { requestAnimationFrame(function () { s.style.transition = 'transform .2s, opacity .2s'; s.style.transform = ''; s.style.opacity = '1'; }); }); }
+    $('#lbttl').innerHTML = dayLabel(p.date) + '<small>' + p.date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '</small>';
+    $('#lbcount').textContent = (lbIdx + 1) + ' of ' + lbIds.length;
+    var fb = $('#lbfav'); fb.classList.toggle('on', p.fav); fb.setAttribute('aria-pressed', p.fav);
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    $('#infodl').innerHTML = '<dt>Date</dt><dd>' + p.date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + '</dd>' +
+      '<dt>File</dt><dd>IMG_' + p.date.getFullYear() + pad(p.date.getMonth() + 1) + pad(p.date.getDate()) + '_' + pad(p.date.getHours()) + pad(p.date.getMinutes()) + '.jpg</dd>' +
+      '<dt>Size</dt><dd>' + (2 + (p.seed % 30) / 10).toFixed(1) + ' MB · 4000 × 3000</dd><dt>Place</dt><dd>' + p.place + '</dd><dt>Tags</dt><dd>' + p.label + ', ' + p.place + '</dd>';
+  }
+  function openLb(ids, i) { lbIds = ids; lbIdx = Math.max(0, i); lb.classList.add('open'); document.body.style.overflow = 'hidden'; showLb(0); $('#lbclose').focus(); }
+  function closeLb() { lb.classList.remove('open'); $('#info').classList.remove('open'); infoOpen = false; document.body.style.overflow = ''; render(); }
+  function step(d) { var n = lbIdx + d; if (n < 0 || n >= lbIds.length) return; lbIdx = n; showLb(d); }
+  $('#lbclose').addEventListener('click', closeLb);
+  $('#lbprev').addEventListener('click', function () { step(-1); });
+  $('#lbnext').addEventListener('click', function () { step(1); });
+  $('#lbinfo').addEventListener('click', function () { infoOpen = !infoOpen; $('#info').classList.toggle('open', infoOpen); });
+  $('#lbshare').addEventListener('click', function () { toast('Sharing is not available in this demo'); });
+  $('#lbfav').addEventListener('click', function () { var p = cur(); p.fav = !p.fav; showLb(0); toast(p.fav ? 'Added to favourites' : 'Removed from favourites'); });
+  $('#lbdel').addEventListener('click', function () {
+    var id = lbIds[lbIdx]; lbIds.splice(lbIdx, 1); if (lbIdx >= lbIds.length) lbIdx = lbIds.length - 1;
+    var p = byId(id); photos.splice(photos.indexOf(p), 1);
+    toast('1 photo moved to bin', 'Undo', function () { photos.push(p); sortPhotos(); lbIds.splice(lbIdx < 0 ? 0 : lbIdx, 0, id); if (!lb.classList.contains('open')) { render(); } else { showLb(0); } render(); });
+    if (!lbIds.length) closeLb(); else showLb(0);
+  });
+  /* swipe and double-tap zoom */
+  var sx = 0, sy = 0, dx = 0, down = false, lastTap = 0;
+  stage.addEventListener('pointerdown', function (e) { if (e.target.closest('.navbtn')) return; down = true; sx = e.clientX; sy = e.clientY; dx = 0; });
+  stage.addEventListener('pointermove', function (e) {
+    if (!down || zoom > 1) return; dx = e.clientX - sx;
+    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - sy)) { var s = $('svg', stage); s.classList.add('drag'); s.style.transform = 'translateX(' + dx + 'px)'; }
+  });
+  function endDrag(e) {
+    if (!down) return; down = false;
+    var s = $('svg', stage); if (!s) return; s.classList.remove('drag');
+    if (zoom === 1 && Math.abs(dx) > 70) { step(dx < 0 ? 1 : -1); if (Math.abs(dx) > 70 && s.isConnected) s.style.transform = ''; return; }
+    s.style.transform = zoom > 1 ? 'scale(' + zoom + ')' : '';
+    if (Math.abs(dx) < 6 && e.type === 'pointerup') {
+      var now = Date.now();
+      if (now - lastTap < 300) { zoom = zoom > 1 ? 1 : 2; s.style.transform = zoom > 1 ? 'scale(2)' : ''; lastTap = 0; }
+      else lastTap = now;
+    }
+  }
+  stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target.matches('input')) { if (e.key === 'Escape') e.target.blur(); return; }
+    if (lb.classList.contains('open')) {
+      if (e.key === 'Escape') { if (infoOpen) { infoOpen = false; $('#info').classList.remove('open'); } else closeLb(); }
+      else if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'f') $('#lbfav').click(); else if (e.key === 'i') $('#lbinfo').click();
+      else if (e.key === 'Delete' || e.key === 'Backspace') $('#lbdel').click();
+    } else if (e.key === 'Escape' && sel.length) { sel = []; render(); }
+  });
+
+  render();
+})();
+</script>
+
+
+<style id="puDrawerStyles">
+.pu-menu-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; background: none;
+  color: inherit; cursor: pointer; display: inline-grid; place-items: center; flex: none;
+}
+.pu-menu-btn:hover { background: rgba(128, 128, 128, 0.16); }
+.pu-menu-btn svg { width: 22px; height: 22px; }
+.pu-drawer-scrim {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 9998;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.pu-drawer-scrim.open { opacity: 1; pointer-events: auto; }
+.pu-drawer {
+  position: fixed; top: 0; bottom: 0; left: 0; width: 250px; max-width: 82vw;
+  background: #0c1119; color: #f2f5fa; border-right: 1px solid #263144;
+  z-index: 9999; padding: 20px 16px; overflow-y: auto;
+  transform: translateX(-100%); transition: transform 0.22s ease;
+  font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  display: flex; flex-direction: column; gap: 4px; box-shadow: 0 18px 50px rgba(0,0,0,0.6);
+}
+.pu-drawer.open { transform: translateX(0); }
+.pu-drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 8px 16px; border-bottom: 1px solid #263144; margin-bottom: 8px;
+}
+.pu-drawer-brand {
+  display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700;
+  color: #f2f5fa; text-decoration: none;
+}
+.pu-drawer-brand span { color: #2589ff; font-size: 22px; }
+.pu-drawer-close {
+  width: 34px; height: 34px; border-radius: 50%; border: 0; background: #1a2433;
+  color: #96a5bb; cursor: pointer; display: grid; place-items: center; font-size: 18px;
+}
+.pu-drawer-close:hover { color: #fff; background: #263144; }
+.pu-drawer-label {
+  font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: #96a5bb;
+  margin: 12px 10px 4px; text-transform: uppercase;
+}
+.pu-drawer a.pu-dlink {
+  display: flex; align-items: center; gap: 12px; padding: 9px 12px;
+  border-radius: 10px; color: #cbd5e1; text-decoration: none; font-size: 14px; font-weight: 500;
+}
+.pu-drawer a.pu-dlink:hover { background: #1a2433; color: #ffffff; }
+.pu-drawer a.pu-dlink.active { background: #142b48; color: #2589ff; font-weight: 600; }
+</style>
+<div class="pu-drawer-scrim" id="puDrawerScrim"></div>
+<aside class="pu-drawer" id="puDrawer" aria-label="Server navigation">
+  <div class="pu-drawer-head">
+    <a class="pu-drawer-brand" href="/"><span>▶</span> PU</a>
+    <button type="button" class="pu-drawer-close" id="puDrawerClose" aria-label="Close menu">✕</button>
+  </div>
+  <div class="pu-drawer-label">EXPLORE</div>
+  <a class="pu-dlink" href="/">⌂ <span>Home</span></a>
+  <a class="pu-dlink" href="/videos/">▷ <span>Videos</span></a>
+  <a class="pu-dlink" href="/shorts/">ϟ <span>Shorts</span></a>
+  <a class="pu-dlink" href="/music/">♫ <span>Music</span></a>
+  <a class="pu-dlink" href="/images/">▧ <span>Images</span></a>
+  <a class="pu-dlink" href="/apps/">⊞ <span>Apps</span></a>
+  <a class="pu-dlink" href="/files/">📄 <span>All Files</span></a>
+  <div class="pu-drawer-label">YOUR SPACE</div>
+  <a class="pu-dlink" href="/upload/?kind=photo">↑ <span>Upload</span></a>
+    <a class="pu-dlink" href="/library/">▣ <span>My Library</span></a>
+  <a class="pu-dlink" href="/messages/">✉ <span>Messages</span></a>
+  <a class="pu-dlink" href="/photos/">▧ <span>Photos</span></a>
+  <a class="pu-dlink" href="/favorites/">♡ <span>Favorites</span></a>
+  <a class="pu-dlink" href="/playlists/">≡ <span>Playlists</span></a>
+  <a class="pu-dlink" href="/history/">◷ <span>History</span></a>
+  <a class="pu-dlink" href="/trash/">♲ <span>Trash</span></a>
+  
+  <a class="pu-dlink" href="/settings/">⚙ <span>Settings</span></a>
+</aside>
+<script>
+(function(){
+  var drawer = document.getElementById('puDrawer');
+  var scrim = document.getElementById('puDrawerScrim');
+  function toggleDrawer(open) {
+    var isOpen = open != null ? open : !drawer.classList.contains('open');
+    drawer.classList.toggle('open', isOpen);
+    scrim.classList.toggle('open', isOpen);
+  }
+  document.addEventListener('click', function(e) {
+    if (e.target.closest('.pu-menu-btn')) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleDrawer();
+    } else if (e.target === scrim || e.target.closest('#puDrawerClose')) {
+      toggleDrawer(false);
+    }
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && drawer.classList.contains('open')) toggleDrawer(false);
+  });
+})();
+</script>
+
+</html>

@@ -1,0 +1,209 @@
+{% extends 'base.html' %}{% block content %}
+<script type="application/json" id="favoriteState">[{% if user.is_authenticated %}{% for favorite in user.favorite_set.all %}"{{ favorite.media_id }}"{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}]</script>
+
+{% if section == 'home' %}
+<section class="pu-newtab-hero">
+ <div class="pu-hero-badge"><span class="pu-live-dot"></span> PU MEDIA SERVER · LOCAL CLOUD</div>
+ <h1 class="pu-logo">PU</h1>
+ <p class="pu-tagline">Stream videos, reels, music, photos, apps &amp; files from your own private server.</p>
+ <form class="pu-search-pill" data-search-scope="public" action="/" method="get">
+  <span class="pu-plus">＋</span>
+  {% if tab and tab != 'all' %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+  <input name="q" value="{{ q }}" placeholder="Ask or search PU — all, images, shorts, videos, apps, mp3, txt, files…" aria-label="Search PU">
+  {% if q %}<a class="pu-clear" href="/{% if tab and tab != 'all' %}?tab={{ tab }}{% endif %}" title="Clear search">×</a>{% endif %}
+  <button type="submit" class="pu-mode-btn">⌕ Search</button>
+ </form>
+ <nav class="pu-shortcuts" aria-label="PU categories">
+  <a class="pu-shortcut {% if tab == 'all' or not tab %}active{% endif %}" href="{% querystring tab='all' page=None %}" {% if tab == 'all' or not tab %}aria-current="page"{% endif %}>
+   <span class="pu-circle c-all">⌕</span>
+   <span class="pu-label">All{% if category_counts %} ({{ category_counts.all }}){% endif %}</span>
+  </a>
+  <a class="pu-shortcut {% if tab == 'images' %}active{% endif %}" href="/images/" data-native>
+   <span class="pu-circle c-img">▧</span>
+   <span class="pu-label">Images{% if category_counts %} ({{ category_counts.images }}){% endif %}</span>
+  </a>
+  <a class="pu-shortcut {% if tab == 'short' %}active{% endif %}" href="/shorts/" data-native>
+   <span class="pu-circle c-short">ϟ</span>
+   <span class="pu-label">Shorts{% if category_counts %} ({{ category_counts.short }}){% endif %}</span>
+  </a>
+  <a class="pu-shortcut {% if tab == 'video' %}active{% endif %}" href="/videos/" data-native>
+   <span class="pu-circle c-vid">▶</span>
+   <span class="pu-label">Videos{% if category_counts %} ({{ category_counts.video }}){% endif %}</span>
+  </a>
+  <a class="pu-shortcut {% if tab == 'app' %}active{% endif %}" href="/apps/" data-native>
+   <span class="pu-circle c-app">⊞</span>
+   <span class="pu-label">Apps{% if category_counts %} ({{ category_counts.app }}){% endif %}</span>
+  </a>
+  <a class="pu-shortcut {% if tab == 'mp3' %}active{% endif %}" href="/music/" data-native>
+   <span class="pu-circle c-mp3">♫</span>
+   <span class="pu-label">Music{% if category_counts %} ({{ category_counts.mp3 }}){% endif %}</span>
+  </a>
+  <a class="pu-shortcut {% if tab == 'txt' %}active{% endif %}" href="{% querystring tab='txt' page=None %}" {% if tab == 'txt' %}aria-current="page"{% endif %}>
+   <span class="pu-circle c-txt">📄</span>
+   <span class="pu-label">TXT{% if category_counts %} ({{ category_counts.txt }}){% endif %}</span>
+  </a>
+  <a class="pu-shortcut {% if tab == 'files' %}active{% endif %}" href="{% querystring tab='files' page=None %}" {% if tab == 'files' %}aria-current="page"{% endif %}>
+   <span class="pu-circle c-file">📁</span>
+   <span class="pu-label">All Files{% if category_counts %} ({{ category_counts.files }}){% endif %}</span>
+  </a>
+ </nav>
+ <div class="pu-quick-upload">
+  <span class="pu-qu-label">↑ Quick Upload:</span>
+  <a class="pu-qu-pill" href="/upload/?kind=video">🎬 Video</a>
+  <a class="pu-qu-pill" href="/upload/?kind=short">⚡ Reel / Short</a>
+  <a class="pu-qu-pill" href="/upload/?kind=music">🎵 Music</a>
+  <a class="pu-qu-pill" href="/upload/?kind=photo">🖼️ Photo</a>
+  <a class="pu-qu-pill" href="/upload/?kind=app">📦 App</a>
+  <a class="pu-qu-pill" href="/upload/?kind=file">📄 File / Doc</a>
+ </div>
+ {% if q %}<p class="search-summary">Results for <strong>"{{ q }}"</strong> in <strong>{{ tab|upper }}</strong> · {{ page.paginator.count }} item{{ page.paginator.count|pluralize }}</p>{% endif %}
+</section>
+
+<div class="page-heading">
+ <div>
+  <span class="eyebrow">RECENTLY ADDED TO PU</span>
+  <h2>{% if q %}Search Results ({{ page.paginator.count }}){% elif tab and tab != 'all' %}Latest in {{ tab|upper }} ({{ page.paginator.count }}){% else %}Latest Media{% endif %}</h2>
+  <p class="muted">Always showing the newest videos, Shorts, images, apps, MP3s, TXT, and files first.</p>
+ </div>
+</div>
+{% else %}
+<div class="page-heading">
+<div>
+<span class="eyebrow">{% if section == 'library' %}YOUR PRIVATE WORKSPACE{% else %}PU COLLECTION{% endif %}</span>{% if creator.avatar %}<img class="creator-avatar" src="/avatar/{{ creator.username|urlencode }}/" alt="Creator avatar">{% endif %}<h1>{{ heading }}</h1>
+<p class="muted">{% if creator %}{{ creator.bio }}{% elif section == 'library' %}Welcome back, {{ user.username }}. Manage, publish, or download your media, apps, and files.{% elif section == 'trash' %}Restore files privately or delete them permanently.{% else %}Videos, Shorts, images, apps, MP3s, TXT, and all files — search anything and download to your device.{% endif %}</p>
+</div></div>
+{% endif %}
+
+{% if section == 'library' %}<section class="storage panel">
+<div>
+<strong>{{ used|filesizeformat }} <span class="muted">of {{ user.quota|filesizeformat }} used</span>
+</strong>
+<p class="muted">Includes Trash and upload reservations</p>
+</div>
+<progress value="{{ percent }}" max="100">
+</progress>
+</section>
+<div class="toolbar">
+<a class="chip" href="/library/" {% if not request.GET.kind and not request.GET.visibility and not request.GET.published %}aria-current="page"{% endif %}>All files</a><a class="chip" href="/library/shared/">Private shared</a>
+<a class="chip" href="{% querystring visibility='public' published=None page=None %}" {% if request.GET.visibility == 'public' or request.GET.published %}aria-current="page"{% endif %}>Published</a>
+<a class="chip" href="{% querystring visibility='private' published=None page=None %}" {% if request.GET.visibility == 'private' %}aria-current="page"{% endif %}>Private</a>
+<a class="chip" href="{% querystring kind='video' page=None %}" {% if request.GET.kind == 'video' %}aria-current="page"{% endif %}>Videos</a>
+<a class="chip" href="{% querystring kind='short' page=None %}" {% if request.GET.kind == 'short' %}aria-current="page"{% endif %}>Shorts</a>
+<a class="chip" href="{% querystring kind='music' page=None %}" {% if request.GET.kind == 'music' %}aria-current="page"{% endif %}>MP3 / Music</a>
+<a class="chip" href="{% querystring kind='photo' page=None %}" {% if request.GET.kind == 'photo' %}aria-current="page"{% endif %}>Images</a>
+<a class="chip" href="{% querystring kind='app' page=None %}" {% if request.GET.kind == 'app' %}aria-current="page"{% endif %}>Apps</a>
+<a class="chip" href="{% querystring kind='file' page=None %}" {% if request.GET.kind == 'file' %}aria-current="page"{% endif %}>TXT / Files</a>
+<details>
+<summary class="chip">＋ New folder</summary>
+<form class="panel stack" action="/folders/action/" method="post">{% csrf_token %}<input name="name" placeholder="Folder name" required maxlength="120">
+<input type="hidden" name="parent" value="{{ current.pk|default:'' }}">
+<button>Create folder</button>
+</form>
+</details>
+</div>
+{% if current %}<p>
+<a href="/library/">My Library</a> / {{ current.name }}</p>{% endif %}<div class="folder-grid">{% for folder in folders %}<div class="folder-card">
+<a href="/library/?folder={{ folder.pk }}">
+<span class="folder-icon">▰</span>
+<strong>{{ folder.name }}</strong>
+<small>Private folder</small>
+</a>
+<details>
+<summary aria-label="Folder options">⋮</summary>
+<div class="menu">
+<form action="/folders/action/" method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ folder.pk }}">
+<input type="hidden" name="action" value="rename">
+<label>Rename folder<input name="name" value="{{ folder.name }}" required maxlength="120">
+</label>
+<button>Save name</button>
+</form>
+<form action="/folders/action/" method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ folder.pk }}">
+<input type="hidden" name="action" value="move">
+<label>Move to<select name="parent">
+<option value="">Library root</option>{% for f in all_folders %}<option value="{{ f.pk }}">{{ f.name }} (#{{ f.pk }})</option>{% endfor %}</select>
+</label>
+<button>Move</button>
+</form>
+<form action="/folders/action/" method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ folder.pk }}">
+<button name="action" value="delete" class="danger">Delete empty folder</button>
+</form>
+</div>
+</details>
+</div>{% endfor %}</div>
+<form class="toolbar" method="get">
+<input type="hidden" name="visibility" value="{{ request.GET.visibility }}">
+{% if request.GET.published %}<input type="hidden" name="published" value="1">{% endif %}
+<input type="hidden" name="kind" value="{{ request.GET.kind }}">
+{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+{% if current %}<input type="hidden" name="folder" value="{{ current.pk }}">{% endif %}
+<select name="sort" aria-label="Sort">
+<option value="random">Discover</option>
+<option value="recent" {% if request.GET.sort == 'recent' %}selected{% endif %}>Newest first</option>
+<option value="title" {% if request.GET.sort == 'title' %}selected{% endif %}>Title A–Z</option>
+</select>
+<button>Sort</button>
+</form>
+{% endif %}
+{% if section == 'playlists' %}<div class="toolbar">{% for p in playlists %}<a class="chip" href="?playlist={{ p.pk }}">{{ p.name }}</a>{% endfor %}</div>
+<form class="inline-form" method="post" action="/playlists/action/">{% csrf_token %}<input name="name" placeholder="New playlist name" required maxlength="100">
+<button name="action" value="create">Create playlist</button>
+</form>{% if playlist %}<h2>{{ playlist.name }}</h2>
+<form method="post" action="/playlists/action/">{% csrf_token %}<input type="hidden" name="playlist" value="{{ playlist.pk }}">
+<button name="action" value="delete" class="quiet danger">Delete playlist</button>
+</form>{% endif %}{% endif %}
+{% if section == 'short' %}<div class="short-feed" id="shortFeed">{% for item in page %}<article class="short-card"><nav class="short-tabs" aria-label="Shorts visibility"><a href="/shorts/" class="chip" {% if not private_shorts %}aria-current="page"{% endif %}>Public</a><a href="/shorts/?visibility=private" class="chip" {% if private_shorts %}aria-current="page"{% endif %}>Private</a></nav>
+<video data-short data-src="{% url 'stream' item.pk %}" {% if item.thumb %}poster="{% url 'thumb' item.pk %}"{% endif %} preload="none" muted playsinline loop tabindex="0" aria-label="{{ item.title }}">
+</video>
+<button class="short-sound" type="button" aria-label="Unmute all Shorts" title="Unmute all Shorts">🔇</button>
+<button class="short-play" type="button" aria-label="Play Short" title="Play Short">▶</button>
+<input class="short-progress" type="range" min="0" max="100" step="0.1" value="0" aria-label="Seek Short" disabled>
+<div class="short-caption">
+<span class="pill">SHORTS</span>
+<h2>{{ item.title }}</h2>
+<a href="{% url 'creator' item.owner.username %}">@{{ item.owner.username }}</a>
+<button class="favorite icon" data-id="{{ item.pk }}" aria-label="Save favorite">♡</button>
+<a href="{% url 'detail' item.pk %}">Details →</a>
+<a data-native download="{{ item.filename }}" href="{% url 'stream' item.pk %}?download=1">↓ Download</a>
+</div>
+</article>{% empty %}<div class="empty"><nav class="short-tabs" aria-label="Shorts visibility"><a href="/shorts/" class="chip" {% if not private_shorts %}aria-current="page"{% endif %}>Public</a><a href="/shorts/?visibility=private" class="chip" {% if private_shorts %}aria-current="page"{% endif %}>Private</a></nav>
+<span>ϟ</span>
+<h2>{% if private_shorts %}No private Shorts available{% else %}No public Shorts yet{% endif %}</h2>
+<p>{% if private_shorts %}Your ready private Shorts and Shorts shared with you appear here.{% else %}Upload a short video and publish it to start the feed.{% endif %}</p>
+
+</div>{% endfor %}</div>
+{% else %}<div class="media-grid">{% for item in page %}<article class="media-card">
+<a class="cover {{ item.kind }}" {% if not item.deleted %}{% if item.kind == 'video' %}href="/videos/?play={{ item.pk }}" data-native{% elif item.kind == 'short' %}href="/shorts/?play={{ item.pk }}" data-native{% elif item.kind == 'music' %}href="/music/?play={{ item.pk }}" data-native{% elif item.kind == 'photo' %}href="/images/" data-native{% elif item.kind == 'app' %}href="/apps/#srv-{{ item.pk }}" data-native{% else %}href="{% url 'detail' item.pk %}"{% endif %}{% else %}href="#"{% endif %}>{% if item.thumb and not item.deleted %}<img loading="lazy" src="{% url 'thumb' item.pk %}" alt="{{ item.title }}">{% elif item.kind == 'photo' and item.status == 'ready' and not item.deleted %}<img loading="lazy" src="{% url 'stream' item.pk %}" alt="{{ item.title }}">{% elif item.kind == 'video' or item.kind == 'short' %}{% if item.status == 'ready' and not item.deleted %}<video muted playsinline preload="metadata" src="{% url 'stream' item.pk %}#t=0.5" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"></video>{% else %}<span class="cover-symbol">▶</span>{% endif %}{% else %}<span class="cover-symbol">{% if item.kind == 'music' %}♫{% elif item.kind == 'photo' %}▧{% elif item.kind == 'app' %}⊞{% elif item.kind == 'file' %}📄{% elif item.kind == 'short' %}ϟ{% else %}▶{% endif %}</span>{% endif %}<span class="type-tag">{{ item.get_kind_display }} · {{ item.ext_badge }}</span>{% if item.status != 'ready' %}<span class="status-tag">{{ item.status }}</span>{% endif %}</a>
+<div class="card-heading">
+<h3><a {% if not item.deleted %}{% if item.kind == 'video' %}href="/videos/?play={{ item.pk }}" data-native{% elif item.kind == 'short' %}href="/shorts/?play={{ item.pk }}" data-native{% elif item.kind == 'music' %}href="/music/?play={{ item.pk }}" data-native{% elif item.kind == 'photo' %}href="/images/" data-native{% elif item.kind == 'app' %}href="/apps/#srv-{{ item.pk }}" data-native{% else %}href="{% url 'detail' item.pk %}"{% endif %}{% else %}href="#"{% endif %}>{{ item.title }}</a></h3>{% if item.owner == user %}<details>
+<summary aria-label="File options">⋮</summary>
+<div class="menu">
+<p class="muted filename">{{ item.filename }}</p>
+{% if item.deleted %}
+<form method="post" action="{% url 'media_action' item.pk %}">{% csrf_token %}
+<button name="action" value="restore">↩ Restore privately</button>
+<button name="action" value="delete" class="danger">✕ Delete permanently</button>
+</form>
+{% else %}
+<a class="menu-edit-link" href="{% url 'detail' item.pk %}">✎ Edit &amp; Manage</a>
+{% if not item.public %}{% if item.kind == "video" or item.kind == "short" %}<a href="/library/shared/?media={{ item.pk }}">↗ Share privately</a>{% endif %}{% endif %}
+<form method="post" action="{% url 'media_action' item.pk %}">{% csrf_token %}
+{% if item.public %}<button name="action" value="unpublish">🔒 Make private</button>{% elif item.status == 'ready' %}<button name="action" value="publish">🌐 Publish publicly</button>{% endif %}
+{% if item.status == 'failed' %}<button name="action" value="retry">↻ Retry processing</button>{% endif %}
+<button name="action" value="trash" class="danger">🗑 Move to Trash</button>
+</form>
+{% endif %}
+</div>
+</details>{% endif %}</div>
+<p class="muted">
+<a href="{% url 'creator' item.owner.username %}">@{{ item.owner.username }}</a> · {{ item.filename }} · {{ item.size|filesizeformat }}{% if item.owner == user %} · {% if item.public %}Public{% else %}Private{% endif %}{% endif %}</p>
+<div class="card-actions">{% if item.kind == 'music' and item.status == 'ready' and not item.deleted %}<a class="chip" href="/music/?play={{ item.pk }}" data-native>♫ Play in Music</a>{% endif %}{% if item.status == 'ready' and not item.deleted %}<a class="chip download-chip" data-native download="{{ item.filename }}" href="{% url 'stream' item.pk %}?download=1">↓ {% if item.kind == 'app' %}Download App ({{ item.ext_badge }}){% else %}Download ({{ item.ext_badge }}){% endif %}</a>{% endif %}</div>{% if playlist %}<form method="post" action="/playlists/action/">{% csrf_token %}<input type="hidden" name="playlist" value="{{ playlist.pk }}">
+<input type="hidden" name="media" value="{{ item.pk }}">
+<button class="quiet" name="action" value="remove">Remove from playlist</button>
+</form>{% endif %}{% if item.error %}<small class="error">{{ item.error }}</small>{% endif %}</article>{% empty %}<div class="empty"><nav class="short-tabs" aria-label="Shorts visibility"><a href="/shorts/" class="chip" {% if not private_shorts %}aria-current="page"{% endif %}>Public</a><a href="/shorts/?visibility=private" class="chip" {% if private_shorts %}aria-current="page"{% endif %}>Private</a></nav>
+<span>▣</span>
+<h2>{% if q %}No matching results for "{{ q }}"{% else %}Room for your next favorite.{% endif %}</h2>
+<p>{% if q %}Try clicking the "All" circle above or searching a different keyword.{% elif section == 'home' %}Published videos, Shorts, images, music, apps, TXT, and files will appear here.{% else %}Your collection will appear here when you add media, apps, or files.{% endif %}</p>
+
+</div>{% endfor %}</div>{% endif %}
+{% if page.paginator.num_pages > 1 %}<nav class="pagination">{% if page.has_previous %}<a class="chip" href="{% querystring page=page.previous_page_number seed=feed_seed %}">← Previous</a>{% endif %}<span>{{ page.number }} / {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="chip" href="{% querystring page=page.next_page_number seed=feed_seed %}" {% if section == 'short' %}id="shortNext"{% endif %}>Next →</a>{% endif %}</nav>{% endif %}
+{% endblock %}

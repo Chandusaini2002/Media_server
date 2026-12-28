@@ -1,0 +1,28 @@
+[Unit]
+Description=PU Media Server (Django / Gunicorn)
+After=network-online.target local-fs.target
+Wants=network-online.target
+RequiresMountsFor=/srv/mediaserver/storage
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=mediaserver
+Group=www-data
+WorkingDirectory=/srv/mediaserver/app
+EnvironmentFile=/srv/mediaserver/app/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/srv/mediaserver/app/.venv/bin/python manage.py checkstorage
+ExecStart=/srv/mediaserver/app/.venv/bin/gunicorn config.wsgi:application -c deploy/gunicorn.conf.py
+Restart=always
+RestartSec=5
+MemoryMax=512M
+StandardOutput=journal
+StandardError=journal
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

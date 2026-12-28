@@ -1,0 +1,102 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-heading msg-page-head">
+  <div>
+    <span class="eyebrow">DIRECT MESSAGES · PRIVATE CHAT</span>
+    <h1>Messages</h1>
+    <p class="muted">Chat directly with creators and users you follow across Reels, Videos, and Music.</p>
+  </div>
+</div>
+
+<div class="panel msg-shell">
+  <aside class="msg-sidebar">
+    <div class="msg-side-head">
+      <span>CONTACTS</span>
+      <span class="msg-count">{{ users|length }}</span>
+    </div>
+    <div class="msg-search-wrap">
+      <input type="search" id="msgContactFilter" placeholder="Filter followed users…" aria-label="Filter followed users">
+    </div>
+    <div class="msg-contact-list" id="msgContactList">
+      {% for u in users %}
+      <a class="msg-contact{% if active_user.pk == u.pk %} active{% endif %}" href="/messages/?u={{ u.username|urlencode }}" data-uname="{{ u.username|lower }}">
+        <span class="msg-av">{{ u.username|slice:':1'|upper }}</span>
+        <div class="msg-contact-meta">
+          <strong>@{{ u.username }}</strong>
+          <small>{{ u.bio|default:'Followed creator on PU'|truncatechars:34 }}</small>
+        </div>
+      </a>
+      {% empty %}
+      <div class="msg-side-empty">
+        <strong>No contacts yet</strong>
+        <p>Click <b>Follow</b> on any creator in Reels, Videos, or Music to unlock direct messaging here.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </aside>
+
+  <section class="msg-thread">
+    {% if active_user %}
+    <header class="msg-thread-head">
+      <div class="msg-thread-user">
+        <span class="msg-av lg">{{ active_user.username|slice:':1'|upper }}</span>
+        <div>
+          <strong>@{{ active_user.username }}</strong>
+          <small><i class="msg-online-dot"></i> {{ active_user.bio|default:'Active member on PU' }}</small>
+        </div>
+      </div>
+      <a class="chip" href="{% url 'creator' active_user.username %}">View profile →</a>
+    </header>
+
+    <div class="msg-stream" id="messageList">
+      {% for msg in chat_messages %}
+      <div class="msg-row{% if msg.sender_id == user.id %} mine{% endif %}">
+        <div class="msg-bubble">{{ msg.body }}</div>
+        <small class="msg-time">{{ msg.created|date:"M d, H:i" }}</small>
+      </div>
+      {% empty %}
+      <div class="msg-empty-thread">
+        <div class="msg-empty-ico">✉</div>
+        <h3>Start a conversation with @{{ active_user.username }}</h3>
+        <p class="muted">Messages are stored privately on your local PU server.</p>
+      </div>
+      {% endfor %}
+    </div>
+
+    <form class="msg-composer" method="post" action="/messages/?u={{ active_user.username|urlencode }}">
+      {% csrf_token %}
+      <input type="hidden" name="recipient" value="{{ active_user.username }}">
+      <input name="body" placeholder="Write a message to @{{ active_user.username }}…" required autocomplete="off">
+      <button type="submit" class="button">Send ✉</button>
+    </form>
+    {% else %}
+    <div class="msg-empty-thread">
+      <div class="msg-empty-ico">💬</div>
+      <h2>Your inbox is ready</h2>
+      <p class="muted">Follow creators on Reels, Videos, or Music to start messaging them privately.</p>
+      <div class="msg-empty-actions">
+        <a class="chip" href="/shorts/" data-native>ϟ Explore Reels</a>
+        <a class="chip" href="/videos/" data-native>▷ Explore Videos</a>
+        <a class="chip" href="/music/" data-native>♫ Explore Music</a>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+<script>
+(function(){
+  var f = document.getElementById('msgContactFilter');
+  var list = document.getElementById('msgContactList');
+  if (f && list) {
+    f.addEventListener('input', function(){
+      var q = f.value.trim().toLowerCase();
+      Array.prototype.forEach.call(list.querySelectorAll('.msg-contact'), function(el){
+        el.style.display = (!q || (el.getAttribute('data-uname') || '').indexOf(q) >= 0) ? '' : 'none';
+      });
+    });
+  }
+  var ml = document.getElementById('messageList');
+  if (ml) ml.scrollTop = ml.scrollHeight;
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,13 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const s=fs.readFileSync('static/app.js','utf8');
+const code=s.slice(s.indexOf(' const progressBar='),s.indexOf(' const playButton='));
+const inputs={},events={},bar={value:0,style:{setProperty(){}},addEventListener:(name,fn)=>inputs[name]=fn};
+const v={duration:40,currentTime:10,closest:()=>({}),addEventListener:(name,fn)=>events[name]=fn};
+vm.runInNewContext(code,{$:()=>bar,v,Number,Math});
+assert.equal(bar.value,25);assert.equal(bar.disabled,false);
+inputs.pointerdown({stopPropagation(){}});bar.value=75;events.timeupdate();assert.equal(bar.value,75);
+inputs.input({stopPropagation(){}});assert.equal(v.currentTime,30);inputs.pointerup();assert.equal(bar.value,75);
+bar.value=50;inputs.input({stopPropagation(){}});inputs.change();assert.equal(v.currentTime,20);
+v.currentTime=0;events.timeupdate();assert.equal(bar.value,0);
+v.duration=NaN;events.emptied();assert.equal(bar.value,0);assert.equal(bar.disabled,true);
+console.log('PASS: dragging and keyboard seeking, stable drag position, loop reset, and unknown duration.');

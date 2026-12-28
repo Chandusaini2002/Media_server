@@ -1,0 +1,11 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync('static/app.js','utf8');
+const preference=source.slice(source.indexOf('let shortsMuted=true;'),source.indexOf('function init(){'));
+const saved=new Map();let videos=[{muted:true},{muted:true}],buttons=[{classList:{toggle(){},remove(){}},setAttribute(k,v){this[k]=v;}}];
+const ctx={setTimeout:()=>1,clearTimeout:()=>{},localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},$$:s=>s==='[data-short]'?videos:buttons};
+vm.createContext(ctx);vm.runInContext(preference,ctx);
+ctx.setShortsMuted(false);assert(videos.every(v=>!v.muted));assert.equal(saved.get('shorts-muted'),'false');
+videos=[{muted:true},{muted:true}];vm.runInContext('setShortsMuted(shortsMuted)',ctx);assert(videos.every(v=>!v.muted));
+ctx.setShortsMuted(true);assert(videos.every(v=>v.muted));assert.equal(buttons[0]['aria-label'],'Unmute all Shorts');
+const refresh={...ctx};vm.createContext(refresh);vm.runInContext(preference,refresh);vm.runInContext('setShortsMuted(shortsMuted)',refresh);assert(videos.every(v=>v.muted));
+console.log('PASS: shared sound state, next-page inheritance, labels, and saved preference.');

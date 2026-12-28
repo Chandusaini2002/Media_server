@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block content %}
+<a class="back" href="/library/">← My Library</a>
+<div class="page-heading"><div><h1>Private shared</h1><p class="muted">Share private videos and Shorts with selected registered users.</p></div><a class="chip" href="/shorts/?visibility=private">Private Shorts</a></div>
+{% if selected %}
+<section class="panel">
+<h2>{{ selected.title }}</h2>
+{% if not selected.public and selected.status == 'ready' %}
+<form class="inline-form" method="post" action="{% url 'share_action' selected.pk %}">{% csrf_token %}
+<input type="hidden" name="action" value="grant">
+<label>Recipient username<input name="username" required maxlength="150" placeholder="Exact username" autocomplete="off"></label>
+<button type="submit">Grant access</button>
+</form>
+{% else %}<p>This file must be private and ready before granting access. <a href="{% url 'detail' selected.pk %}">Manage file →</a></p>{% endif %}
+</section>
+{% else %}<p>To share a file, open a private video or Short in My Library and choose <strong>Share privately</strong>.</p>{% endif %}
+<section class="panel share-table-wrap">
+<table class="share-table"><caption><h2>People you shared with</h2></caption><thead><tr><th>File</th><th>Username</th><th>Access</th><th>Controls</th></tr></thead><tbody>
+{% for share in owned_shares %}<tr>
+<td><a href="{% url 'detail' share.media.pk %}">{{ share.media.title }}</a><br><small>{{ share.media.get_kind_display }} · {% if share.media.public %}Public{% else %}Private{% endif %}</small></td>
+<td>@{{ share.recipient.username }}{% if not share.recipient.is_active %} (inactive){% endif %}</td>
+<td class="share-status">{% if share.enabled %}Allowed{% else %}Denied{% endif %}</td>
+<td><form method="post" action="{% url 'share_action' share.media.pk %}">{% csrf_token %}<input type="hidden" name="share" value="{{ share.pk }}"><button name="action" value="access" {% if share.enabled or share.media.public or share.media.status != 'ready' or not share.recipient.is_active %}disabled{% endif %}>Access</button><button class="danger" name="action" value="deny" {% if not share.enabled %}disabled{% endif %}>Deny</button></form></td>
+</tr>{% empty %}<tr><td colspan="4">You have not shared any private files yet.</td></tr>{% endfor %}
+</tbody></table>
+<p class="muted">Deny removes private access. Public files remain watchable by everyone. Video data already buffered or downloaded cannot be recalled.</p>
+<nav class="pagination">{% if owned_shares.has_previous %}<a href="{% querystring page=owned_shares.previous_page_number %}">← Previous</a>{% endif %}{% if owned_shares.has_next %}<a href="{% querystring page=owned_shares.next_page_number %}">Next →</a>{% endif %}</nav>
+</section>
+<h2>Shared with me</h2>
+<div class="media-grid">{% for item in received %}<article class="media-card"><a class="cover {{ item.kind }}" href="{% url 'detail' item.pk %}">{% if item.thumb %}<img loading="lazy" src="{% url 'thumb' item.pk %}" alt="{{ item.title }}">{% else %}<span>Video</span>{% endif %}</a><h3>{{ item.title }}</h3><p class="muted">@{{ item.owner.username }} · {{ item.get_kind_display }}</p></article>{% empty %}<p>No private videos or Shorts have been shared with you.</p>{% endfor %}</div>
+<nav class="pagination">{% if received.has_previous %}<a href="{% querystring received_page=received.previous_page_number %}">← Previous</a>{% endif %}{% if received.has_next %}<a href="{% querystring received_page=received.next_page_number %}">Next →</a>{% endif %}</nav>
+{% endblock %}

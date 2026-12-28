@@ -1,0 +1,158 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-heading">
+  <div>
+    <span class="eyebrow">ADMINISTRATOR ONLY · PU MEDIA APPLIANCE v{{ version }}</span>
+    <h1>Server Status &amp; Health</h1>
+    <p class="muted">Real-time Raspberry Pi hardware, storage safety, Wi-Fi hotspot, and systemd service telemetry.</p>
+  </div>
+  <div class="edit-badges">
+    <span class="pill pill-public" id="apOnlinePill">● ONLINE</span>
+    <span class="pill" id="apUptimePill">⏱ --</span>
+    <a class="chip" href="/admin/" data-native>⚙ Django Admin</a>
+  </div>
+</div>
+
+<div class="status-kpi-grid">
+  <div class="panel sys-metric">
+    <div class="sys-row"><span class="sys-label">⚡ CPU Usage</span><strong class="sys-val" id="stCpuVal">--%</strong></div>
+    <div class="sys-bar"><i id="stCpuBar" class="c-cpu" style="width:0%"></i></div>
+    <div class="sys-sub"><span id="stCpuCores">-- cores</span><span id="stCpuTemp">🌡 -- °C</span></div>
+  </div>
+  <div class="panel sys-metric">
+    <div class="sys-row"><span class="sys-label">🧠 RAM &amp; Swap</span><strong class="sys-val" id="stRamVal">--%</strong></div>
+    <div class="sys-bar"><i id="stRamBar" class="c-ram" style="width:0%"></i></div>
+    <div class="sys-sub"><span id="stRamMeta">-- / --</span><span id="stSwapMeta">Swap: --</span></div>
+  </div>
+  <div class="panel sys-metric">
+    <div class="sys-row"><span class="sys-label">💾 Disk Storage</span><strong class="sys-val" id="stDiskVal">--%</strong></div>
+    <div class="sys-bar"><i id="stDiskBar" class="c-disk" style="width:0%"></i></div>
+    <div class="sys-sub"><span id="stDiskMeta">-- / --</span><span id="stDiskFree">Free: --</span></div>
+  </div>
+  <div class="panel sys-metric">
+    <div class="sys-row"><span class="sys-label">📡 Network I/O</span><strong class="sys-val" id="stNetIfaces">--</strong></div>
+    <div class="sys-net-grid">
+      <div class="sys-net-box"><small>↓ RX</small><strong id="stNetRx">0 B/s</strong><span id="stNetRxTot">--</span></div>
+      <div class="sys-net-box"><small>↑ TX</small><strong id="stNetTx">0 B/s</strong><span id="stNetTxTot">--</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="pro-settings-grid" style="margin-top:18px;">
+  <section class="panel stack pro-card">
+    <div class="pro-card-head">
+      <span class="pro-card-ico">⚙️</span>
+      <div>
+        <h2>Systemd Services</h2>
+        <p class="muted">Live status of core Raspberry Pi appliance services.</p>
+      </div>
+    </div>
+    <div class="svc-list">
+      <div class="svc-row"><span>Django / Gunicorn (<code id="svcDjangoName">--</code>)</span><span class="pill" id="svcDjangoSt">--</span></div>
+      <div class="svc-row"><span>Background Worker (<code id="svcWorkerName">--</code>)</span><span class="pill" id="svcWorkerSt">--</span></div>
+      <div class="svc-row"><span>Nginx Reverse Proxy (<code>nginx</code>)</span><span class="pill" id="svcNginxSt">--</span></div>
+      <div class="svc-row"><span>DHCP / DNS (<code>dnsmasq</code>)</span><span class="pill" id="svcDnsmasqSt">--</span></div>
+    </div>
+  </section>
+
+  <section class="panel stack pro-card">
+    <div class="pro-card-head">
+      <span class="pro-card-ico">📶</span>
+      <div>
+        <h2>Wi-Fi Hotspot &amp; External Drive</h2>
+        <p class="muted">Read-only hardware &amp; storage verification.</p>
+      </div>
+    </div>
+    <div class="svc-list">
+      <div class="svc-row"><span>Hotspot Status (<code id="hsDriver">--</code>)</span><span class="pill" id="hsStatus">--</span></div>
+      <div class="svc-row"><span>Hotspot Interface &amp; IP</span><strong id="hsAddr">--</strong></div>
+      <div class="svc-row"><span>Connected Hotspot Clients</span><strong id="hsClients">0</strong></div>
+      <div class="svc-row"><span>External Storage Check</span><span class="pill" id="stDrivePill">--</span></div>
+      <div class="svc-row"><span>Mount Enforcement</span><strong id="stMountInfo">--</strong></div>
+    </div>
+  </section>
+
+  <section class="panel stack pro-card pro-card-wide">
+    <div class="pro-card-head">
+      <span class="pro-card-ico">📊</span>
+      <div>
+        <h2>Library &amp; Processing Queue</h2>
+        <p class="muted">Live counts from the SQLite database.</p>
+      </div>
+    </div>
+    <div class="status-kpi-grid">
+      <div class="sys-net-box"><small>Total Media Items</small><strong id="mcTotal">--</strong></div>
+      <div class="sys-net-box"><small>Queued / Processing</small><strong id="mcQueued">--</strong></div>
+      <div class="sys-net-box"><small>Failed Items</small><strong id="mcFailed">--</strong></div>
+      <div class="sys-net-box"><small>Active Users</small><strong id="mcUsers">--</strong></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  function fb(b){if(!b||b<0)return '0 B';var u=['B','KB','MB','GB','TB'],i=0;while(b>=1024&&i<u.length-1){b/=1024;i++;}return(i>=2?b.toFixed(1):Math.round(b))+' '+u[i];}
+  function fr(bps){if(!bps||bps<1024)return Math.round(bps||0)+' B/s';if(bps<1048576)return(bps/1024).toFixed(1)+' KB/s';return(bps/1048576).toFixed(2)+' MB/s';}
+  function fu(s){var d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);return(d?d+'d ':'')+h+'h '+m+'m';}
+  function bar(id,p){var e=document.getElementById(id);if(!e)return;e.style.width=Math.max(0,Math.min(100,p||0))+'%';e.classList.toggle('warn',p>=75&&p<90);e.classList.toggle('crit',p>=90);}
+  function svcPill(id,st){
+    var e=document.getElementById(id);if(!e)return;
+    e.textContent=st||'unknown';
+    e.className='pill '+(st==='active'?'pill-public':'pill-private');
+  }
+  function poll(){
+    fetch('/api/system/stats/',{credentials:'same-origin'})
+      .then(function(r){if(!r.ok)throw new Error('err');return r.json();})
+      .then(function(d){
+        document.getElementById('apOnlinePill').textContent='● ONLINE';
+        document.getElementById('apOnlinePill').className='pill pill-public';
+        document.getElementById('apUptimePill').textContent='⏱ '+fu(d.uptime_sec||0);
+        document.getElementById('stCpuVal').textContent=d.cpu_pct+'%';bar('stCpuBar',d.cpu_pct);
+        document.getElementById('stCpuCores').textContent=d.cores+' cores · Load '+(d.load?d.load[0]:0);
+        document.getElementById('stCpuTemp').textContent=d.temp_c!=null?('🌡 '+d.temp_c+' °C'):'🌡 N/A';
+        document.getElementById('stRamVal').textContent=d.mem_pct+'%';bar('stRamBar',d.mem_pct);
+        document.getElementById('stRamMeta').textContent=fb(d.mem_used)+' / '+fb(d.mem_total);
+        document.getElementById('stSwapMeta').textContent='Swap: '+fb(d.swap_used);
+        document.getElementById('stDiskVal').textContent=d.disk_pct+'%';bar('stDiskBar',d.disk_pct);
+        document.getElementById('stDiskMeta').textContent=fb(d.disk_used)+' / '+fb(d.disk_total);
+        document.getElementById('stDiskFree').textContent='Free: '+fb(d.disk_free);
+        document.getElementById('stNetIfaces').textContent=(d.ifaces&&d.ifaces.length)?d.ifaces.slice(0,2).join(', '):'LAN';
+        document.getElementById('stNetRx').textContent=fr(d.net_rx_bps);
+        document.getElementById('stNetTx').textContent=fr(d.net_tx_bps);
+        document.getElementById('stNetRxTot').textContent='Tot: '+fb(d.net_rx_total);
+        document.getElementById('stNetTxTot').textContent='Tot: '+fb(d.net_tx_total);
+
+        if(d.services){
+          document.getElementById('svcDjangoName').textContent=d.services.django.unit;
+          svcPill('svcDjangoSt',d.services.django.status);
+          document.getElementById('svcWorkerName').textContent=d.services.worker.unit;
+          svcPill('svcWorkerSt',d.services.worker.status);
+          svcPill('svcNginxSt',d.services.nginx.status);
+          svcPill('svcDnsmasqSt',d.services.dnsmasq.status);
+        }
+        if(d.hotspot){
+          document.getElementById('hsDriver').textContent=d.hotspot.driver||'local';
+          svcPill('hsStatus',d.hotspot.status);
+          document.getElementById('hsAddr').textContent=(d.hotspot.interface||'—')+(d.hotspot.ip?' ('+d.hotspot.ip+')':'');
+          document.getElementById('hsClients').textContent=String(d.hotspot.connected_clients||0);
+        }
+        var dp=document.getElementById('stDrivePill');
+        dp.textContent=d.storage_ok?'READY':'UNAVAILABLE';
+        dp.className='pill '+(d.storage_ok?'pill-public':'pill-private');
+        document.getElementById('stMountInfo').textContent=(d.storage_mounted?'External mount active':'Local directory')+(d.require_mount?' (REQUIRE_MOUNT=1)':'');
+        if(d.media_counts){
+          document.getElementById('mcTotal').textContent=d.media_counts.total;
+          document.getElementById('mcQueued').textContent=d.media_counts.queued;
+          document.getElementById('mcFailed').textContent=d.media_counts.failed;
+          document.getElementById('mcUsers').textContent=d.media_counts.users;
+        }
+      })
+      .catch(function(){
+        document.getElementById('apOnlinePill').textContent='● OFFLINE';
+        document.getElementById('apOnlinePill').className='pill pill-private';
+      });
+  }
+  poll();
+  setInterval(poll,2000);
+})();
+</script>
+{% endblock %}

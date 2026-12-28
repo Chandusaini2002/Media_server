@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PU App Store</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Layout: page 1 is the store home (sponsored rows, icon carousels), page 2 is the app detail opened from it. Hash routing links them. Material-style, green action colour. */
+:root {
+  --bg: #ffffff;
+  --fg: #1f2124;
+  --muted: #5f6368;
+  --line: #e2e4e9;
+  --surface: #eef1f6;
+  --accent: #01875f;
+  --accent-ink: #ffffff;
+  --accent-soft: #e2f4ee;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131416; --fg: #e8eaed; --muted: #9aa0a6; --line: #2c2f34; --surface: #23262b;
+    --accent: #5cd4a3; --accent-ink: #08241a; --accent-soft: #17332a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131416; --fg: #e8eaed; --muted: #9aa0a6; --line: #2c2f34; --surface: #23262b;
+  --accent: #5cd4a3; --accent-ink: #08241a; --accent-soft: #17332a; color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 14px/1.5 Roboto, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 40px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+button { font: inherit; color: inherit; }
+button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1000px; margin: 0 auto; }
+[hidden] { display: none !important; }
+
+/* app icons: gradient square, optional lettering, container units keep the lettering proportional */
+.ic { display: grid; place-items: center; border-radius: 22%; background: linear-gradient(145deg, var(--a), var(--b)); position: relative; overflow: hidden; flex: none; container-type: inline-size; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.07); }
+.ic span { font-size: 46cqw; font-weight: 800; letter-spacing: -0.05em; line-height: 1; }
+.ic.ring::before { content: ""; position: absolute; inset: 22%; border: 6cqw solid #fff; border-radius: 28%; }
+.ic.ring::after { content: ""; position: absolute; inset: 37%; border: 6cqw solid #fff; border-radius: 50%; }
+.ic.ledger::before { content: ""; position: absolute; left: 22%; right: 22%; top: 24%; height: 52%; border-radius: 12%; background: rgba(255, 255, 255, 0.95); }
+.ic.ledger::after { content: ""; position: absolute; left: 32%; right: 32%; top: 36%; height: 10%; border-radius: 99px; background: #0a8f6e; box-shadow: 0 8cqw 0 #0a8f6e; }
+
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: var(--bg); display: flex; align-items: center; gap: 8px; min-height: 64px; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 0 max(12px, env(safe-area-inset-left, 0px)); }
+.bar.scrolled { box-shadow: 0 1px 0 var(--line); }
+.iconbtn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; cursor: pointer; display: grid; place-items: center; color: var(--muted); flex: none; text-decoration: none; }
+.iconbtn:hover { background: var(--surface); }
+.iconbtn svg { width: 22px; height: 22px; }
+.iconbtn[aria-pressed="true"] { color: var(--accent); }
+.iconbtn[aria-pressed="true"] svg { fill: currentColor; }
+
+/* home */
+.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 18px; background: var(--surface); border-radius: 999px; color: var(--muted); margin: 8px 0; }
+.search svg { width: 20px; height: 20px; flex: none; }
+.search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; outline: none; }
+.search input::placeholder { color: var(--muted); }
+.search:focus-within { outline: 2px solid var(--accent); }
+.sec { padding-top: 22px; }
+.sh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.sh h2 { margin: 0; font-size: 22px; font-weight: 400; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sh h2 .spons { font-size: 14px; font-weight: 700; }
+.sh h2 .dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; align-self: center; }
+.roundbtn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--surface); cursor: pointer; display: grid; place-items: center; flex: none; }
+.roundbtn:hover { filter: brightness(0.96); }
+.roundbtn svg { width: 22px; height: 22px; }
+.hrow { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 0 16px 4px max(16px, env(safe-area-inset-left, 0px)); }
+.hrow::-webkit-scrollbar { display: none; }
+.col { flex: 0 0 min(92%, 440px); display: grid; gap: 4px; scroll-snap-align: start; align-content: start; }
+.arow { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 16px; align-items: center; padding: 10px 0; border: 0; background: none; text-align: left; cursor: pointer; width: 100%; border-radius: 14px; }
+.arow:hover .nm { text-decoration: underline; }
+.arow .ic { width: 84px; height: 84px; }
+.arow .nm { font-size: 18px; line-height: 1.25; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arow .ct { color: var(--muted); display: block; font-size: 14px; margin: 3px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 14px; }
+.chipm { display: inline-flex; align-items: center; gap: 5px; background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 14px; color: var(--fg); }
+.chipm svg { width: 13px; height: 13px; fill: var(--accent); }
+.chipm.inst svg { fill: none; stroke: var(--accent); width: 16px; height: 16px; }
+.tile { flex: 0 0 150px; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; display: grid; gap: 10px; align-content: start; scroll-snap-align: start; }
+@media (min-width: 600px) { .tile { flex-basis: 168px; } }
+.tile .ic { width: 100%; aspect-ratio: 1; }
+.tile b { font-weight: 500; font-size: 15px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
+.tile:hover b { text-decoration: underline; }
+.noresults { color: var(--muted); padding: 40px 0; text-align: center; }
+
+/* detail */
+.bar .where { font-weight: 500; font-size: 18px; color: var(--muted); flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bar .mini { display: none; align-items: center; gap: 10px; min-width: 0; color: var(--fg); }
+.bar .mini .ic { width: 28px; height: 28px; }
+.bar .mini span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar.scrolled .mini { display: flex; }
+.bar.scrolled .plain { display: none; }
+.cols { display: grid; gap: 8px 40px; }
+@media (min-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr) 300px; } }
+main, aside { min-width: 0; }
+.hero { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; align-items: start; padding-top: 8px; }
+@media (min-width: 520px) { .hero { grid-template-columns: 120px minmax(0, 1fr); gap: 24px; } }
+.hero .ic { width: 100%; aspect-ratio: 1; }
+h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 500; letter-spacing: -0.005em; text-wrap: balance; }
+@media (min-width: 520px) { h1 { font-size: 32px; } }
+.dev { color: var(--accent); font-weight: 500; text-decoration: none; display: inline-block; margin-top: 4px; }
+.sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.stats { display: flex; margin: 20px 0 4px; overflow-x: auto; scrollbar-width: none; }
+.stats::-webkit-scrollbar { display: none; }
+.stat { flex: 1 0 auto; min-width: 96px; text-align: center; padding: 2px 14px; border-left: 1px solid var(--line); }
+.stat:first-child { border-left: 0; }
+.stat b { display: flex; justify-content: center; align-items: center; gap: 3px; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.stat b svg { width: 12px; height: 12px; fill: currentColor; }
+.stat small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.agebox { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; border: 1.5px solid var(--fg); border-radius: 4px; font-size: 11px; font-weight: 700; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 6px; }
+.btn { position: relative; overflow: hidden; border: 0; border-radius: 999px; padding: 0 26px; height: 44px; font-weight: 500; font-size: 15px; cursor: pointer; }
+.btn.primary { flex: 1 1 220px; background: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.ghost { flex: 0 1 auto; background: none; border: 1px solid var(--line); color: var(--accent); }
+.btn.ghost:hover { background: var(--accent-soft); }
+.btn .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: color-mix(in srgb, var(--accent-ink) 22%, transparent); transition: width 0.2s linear; }
+.btn span { position: relative; }
+.note { color: var(--muted); font-size: 12px; margin: 4px 0 0; display: flex; align-items: center; gap: 6px; }
+.note svg { width: 14px; height: 14px; flex: none; }
+section.s { padding-top: 28px; }
+.h2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.h2 h2 { margin: 0; font-size: 19px; font-weight: 500; }
+.shots { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 8px; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: 16px; scrollbar-width: thin; }
+@media (min-width: 1000px) { .shots { margin: 0; padding: 0 0 8px; } }
+.shot { flex: none; width: 156px; aspect-ratio: 9 / 19; border-radius: 14px; border: 1px solid var(--line); background: #fff; color: #202124; padding: 10px 9px; font-size: 9px; line-height: 1.3; scroll-snap-align: start; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.shot.dk { background: #16181b; color: #eceef1; border-color: #2b2f35; }
+.sh-top { height: 4px; width: 34%; margin: 0 auto 4px; border-radius: 9px; background: currentColor; opacity: 0.18; flex: none; }
+.sh-h { opacity: 0.6; }
+.sh-big { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sh-card { background: linear-gradient(145deg, #0fb98a, #0a6b6f); color: #fff; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 3px; }
+.sh-bars { display: flex; align-items: flex-end; gap: 4px; height: 56px; }
+.sh-bars i { flex: 1; border-radius: 3px 3px 0 0; background: #0f9d78; }
+.sh-bars i.dim { background: color-mix(in srgb, currentColor 16%, transparent); }
+.sh-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.sh-row i { width: 14px; height: 14px; border-radius: 50%; background: var(--c, #0f9d78); flex: none; }
+.sh-row span { flex: 1; }
+.sh-row b { font-variant-numeric: tabular-nums; }
+.donut { width: 92px; height: 92px; border-radius: 50%; margin: 6px auto; position: relative; }
+.donut::after { content: attr(data-t); position: absolute; inset: 22px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-weight: 700; font-size: 10px; }
+.dk .donut::after { background: #16181b; }
+.track { height: 6px; border-radius: 9px; background: color-mix(in srgb, currentColor 14%, transparent); overflow: hidden; margin-top: 3px; }
+.track i { display: block; height: 100%; border-radius: 9px; background: var(--c, #0f9d78); }
+.gbar { border-radius: 9px; padding: 12px 10px; font-weight: 700; font-size: 12px; }
+.ggrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gt { aspect-ratio: 1; border-radius: 9px; background: color-mix(in srgb, currentColor 9%, transparent); display: grid; place-items: center; }
+.gt i { width: 40%; aspect-ratio: 1; border-radius: 50%; background: var(--c); }
+.gl { height: 6px; border-radius: 9px; background: color-mix(in srgb, currentColor 14%, transparent); margin: 3px 0; }
+.gr { display: flex; align-items: center; gap: 7px; padding: 5px 0; }
+.gr i { width: 20px; height: 20px; border-radius: 6px; background: var(--c); flex: none; }
+.gr div { flex: 1; }
+.gb { border-radius: 9px; height: 74px; }
+.gc { display: flex; gap: 4px; }
+.gc i { flex: 1; height: 14px; border-radius: 99px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.gbtn { margin-top: auto; border-radius: 99px; text-align: center; padding: 8px; font-weight: 700; }
+
+.about p { margin: 0 0 12px; max-width: 68ch; }
+.about .more { max-height: 0; overflow: hidden; transition: max-height 0.25s; }
+.about.open .more { max-height: 400px; }
+.link { background: none; border: 0; color: var(--accent); font-weight: 500; cursor: pointer; padding: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1px solid var(--line); background: none; border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.chip.static { cursor: default; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 500; }
+.metaln { color: var(--muted); font-size: 13px; margin-top: 14px; }
+.metaln b { display: block; color: var(--fg); font-weight: 500; }
+.card { border: 1px solid var(--line); border-radius: 14px; padding: 6px 16px; }
+.card li { list-style: none; display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.card li:first-child { border-top: 0; }
+.card ul { margin: 0; padding: 0; }
+.card svg { flex: none; width: 22px; height: 22px; color: var(--muted); margin-top: 1px; }
+.card p { margin: 0; }
+.card small { color: var(--muted); display: block; }
+.rate { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; }
+.big { text-align: center; }
+.big .n { font-size: 52px; font-weight: 400; line-height: 1; letter-spacing: -0.03em; }
+.stars { display: inline-flex; gap: 1px; color: var(--accent); }
+.stars svg { width: 13px; height: 13px; fill: currentColor; }
+.stars .off { opacity: 0.25; }
+.big small { display: block; color: var(--muted); margin-top: 4px; }
+.dist { display: grid; gap: 5px; }
+.dist div { display: grid; grid-template-columns: 12px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.dist .t { height: 8px; border-radius: 9px; background: var(--surface); overflow: hidden; }
+.dist .t i { display: block; height: 100%; background: var(--accent); border-radius: 9px; }
+.filters { margin: 16px 0 4px; }
+.rev { padding: 16px 0; border-top: 1px solid var(--line); }
+.rev:first-child { border-top: 0; }
+.rev .who { display: flex; align-items: center; gap: 12px; }
+.av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 500; font-size: 13px; flex: none; }
+.rev .row { display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; color: var(--muted); font-size: 12px; }
+.rev p { margin: 0; max-width: 68ch; overflow-wrap: anywhere; }
+.help { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.help .chip { padding: 4px 14px; font-size: 12px; }
+.dev-reply { margin-top: 10px; background: var(--surface); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.dev-reply b { font-weight: 500; }
+.dev-reply small { color: var(--muted); margin-left: 6px; }
+.empty { color: var(--muted); padding: 20px 0; }
+.new ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+details { border-top: 1px solid var(--line); padding: 12px 0; }
+details:last-of-type { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; font-weight: 500; list-style: none; display: flex; justify-content: space-between; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; color: var(--muted); font-size: 18px; line-height: 1; }
+details[open] summary::after { content: "–"; }
+details p { margin: 8px 0 0; color: var(--muted); }
+.similar { display: grid; gap: 4px; }
+.sim { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; padding: 8px 0; border: 0; background: none; text-align: left; cursor: pointer; width: 100%; }
+.sim:hover b { text-decoration: underline; }
+.sim .ic { width: 56px; height: 56px; }
+.sim b { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim small { color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.sim small svg { width: 10px; height: 10px; fill: currentColor; }
+footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; max-width: 70ch; }
+.toast { position: fixed; z-index: 40; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 12px); background: #2b2d31; color: #fff; padding: 12px 18px; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; max-width: calc(100vw - 32px); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Page 1: store home -->
+  <div id="home">
+    <header class="bar"><button class="iconbtn pu-menu-btn" type="button" aria-label="Open navigation menu" title="Navigate pages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="hq" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off"></label>
+      {% if user.is_staff %}<a class="pu-sys-pill" id="puSysPill" href="/server-status/" title="Admin Server Status (Click for full telemetry)"><span class="sp-item" title="CPU Temperature">🌡 <b data-sys="temp">--</b></span><span class="sp-item" title="CPU Usage">⚡ <b data-sys="cpu">--</b></span><span class="sp-item" title="RAM / Memory Usage">🧠 <b data-sys="ram">--</b></span><span class="sp-item" title="Disk Storage Usage">💾 <b data-sys="disk">--</b></span><span class="sp-item" title="Network RX / TX Speed">📡 <b data-sys="net">--</b></span><span class="sp-item" title="Server Uptime">⏱ <b data-sys="up">--</b></span></a>{% endif %}
+    </header>
+    <main id="homebody"></main>
+  </div>
+
+  <!-- Page 2: app detail -->
+  <div id="detail" hidden>
+    <header class="bar" id="bar">
+      <button class="iconbtn pu-menu-btn" id="detailMenuBtn" type="button" aria-label="Open navigation menu" title="Navigate pages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><button class="iconbtn" id="back" aria-label="Back to store" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <div class="where"><span class="plain">Apps</span><span class="mini" id="mini"></span></div>
+      <button class="iconbtn" id="wish" aria-pressed="false" aria-label="Add to wishlist" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button>
+      <button class="iconbtn" id="share" aria-label="Share" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>
+    </header>
+    <div class="cols">
+      <main>
+        <div class="hero">
+          <span id="heroic"></span>
+          <div>
+            <h1 id="title"></h1>
+            <a class="dev" href="#dev" id="devlink"></a>
+            <div class="sub">Contains ads · In-app purchases</div>
+          </div>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div class="actions">
+          <button class="btn primary" id="primary" type="button"><i class="fill" id="fill"></i><span id="plabel">Install</span></button>
+          <button class="btn ghost" id="secondary" type="button">Add to wishlist</button>
+        </div>
+        <p class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg>Verified package.</p>
+
+        <section class="s"><div class="shots" id="shots" aria-label="Screenshots"></div></section>
+
+        <section class="s about" id="about">
+          <div class="h2"><h2>About this app</h2></div>
+          <p id="about1"></p>
+          <div class="more"><p id="about2"></p><p>Your data stays on your device unless you choose to sync. You can export or delete everything from Settings at any time.</p></div>
+          <button class="link" id="aboutbtn" type="button" aria-expanded="false">Read more</button>
+          <div class="chips" id="tags" style="margin-top:14px"></div>
+          <div class="metaln"><b>Updated on</b>Oct 21, 2026</div>
+        </section>
+
+        <section class="s">
+          <div class="h2"><h2>Data safety</h2></div>
+          <div class="card">
+            <ul>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><div><p>No data shared with third parties</p><small>The developer says this app doesn't share your data with other companies.</small></div></li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><div><p>Data is encrypted in transit</p><small>Your connection to the developer's servers is protected.</small></div></li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg><div><p>You can request that data is deleted</p><small>Delete everything from Settings, no account needed.</small></div></li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="s" id="reviews">
+          <div class="h2"><h2>Ratings and reviews</h2></div>
+          <div class="rate">
+            <div class="big"><div class="n" id="avg"></div><div class="stars" id="avgstars"></div><small id="total"></small></div>
+            <div class="dist" id="dist"></div>
+          </div>
+          <div class="chips filters" id="filters" role="group" aria-label="Filter reviews"></div>
+          <div id="revlist"></div>
+          <button class="link" id="allrev" type="button">See all reviews</button>
+        </section>
+
+        <section class="s new">
+          <div class="h2"><h2>What's new</h2></div>
+          <ul id="newlist"></ul>
+        </section>
+
+        <section class="s" id="dev">
+          <div class="h2"><h2>Developer contact</h2></div>
+          <details><summary>Support</summary><p id="d1"></p></details>
+          <details><summary>Website</summary><p id="d2"></p></details>
+          <details><summary>Privacy policy</summary><p id="d3"></p></details>
+        </section>
+      </main>
+      <aside>
+        <section class="s"><div class="h2"><h2>Similar apps</h2></div><div class="similar" id="similar"></div></section>
+      </aside>
+    </div>
+  </div>
+  <footer>PU App Store</footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="serverAppsData" type="application/json">{{ server_apps_json|default:"[]"|safe }}</script>
+<script>
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+
+  var serverApps = [];
+  try { serverApps = JSON.parse(document.getElementById('serverAppsData').textContent || '[]'); } catch (e) {}
+
+  var APPS = serverApps.map(function (sa) {
+    return {
+      id: 'srv-' + sa.id,
+      g: 'u',
+      name: sa.title + (sa.ext ? ' (' + sa.ext + ')' : ''),
+      short: sa.title,
+      dev: sa.owner || '@admin',
+      cats: ['Uploaded', (sa.ext || 'APP') + ' Package'],
+      size: sa.size_mb || 18,
+      dl: 'Direct',
+      a: '#0fb98a',
+      b: '#0a6b6f',
+      ink: '#fff',
+      mark: (sa.title || 'AP').slice(0, 2).toUpperCase(),
+      noun: 'installer',
+      about: sa.desc || ('Uploaded package (' + sa.filename + ') hosted on PU.'),
+      download_url: sa.download_url,
+      filename: sa.filename,
+      state: 'idle',
+      pct: 0,
+      wished: false
+    };
+  });
+
+  var byId = {};
+  APPS.forEach(function (a) {
+    byId[a.id] = a;
+    a.age = '3+';
+    a.state = 'idle';
+    a.pct = 0;
+    a.wished = false;
+  });
+
+  function icon(a, extra) {
+    return '<i class="ic ' + (extra || '') + '" style="--a:' + a.a + ';--b:' + a.b + ';color:' + a.ink + '" aria-hidden="true">' + (a.mark ? '<span>' + a.mark + '</span>' : '') + '</i>';
+  }
+  function chip(a) {
+    return a.state === 'installed'
+      ? '<span class="chipm inst"><svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>Installed</span>'
+      : '<span class="chipm">Direct</span><span>' + a.size + ' MB</span>';
+  }
+
+  function arow(a) {
+    return '<button type="button" class="arow" data-open="' + a.id + '" data-name="' + a.name.toLowerCase() + '">' + icon(a) + '<span style="min-width:0"><span class="nm">' + a.name + '</span><span class="ct">' + a.cats.join(' • ') + '</span><span class="meta">' + chip(a) + '</span></span></button>';
+  }
+
+  function renderHome() {
+    if (!APPS.length) {
+      $('#homebody').innerHTML = '<div class="empty" style="padding:100px 20px;text-align:center;"><span style="font-size:42px;display:block;margin-bottom:12px;color:var(--muted)">⊞</span><h2 style="margin:0 0 6px">No apps yet</h2><p style="margin:0;color:var(--muted)">Uploaded packages (.apk, .exe, .dmg, .zip) will appear here.</p></div>';
+      return;
+    }
+    $('#homebody').innerHTML =
+      '<section class="sec" data-sec><div class="sh"><h2>Uploaded Apps</h2></div>' +
+      '<div class="hrow"><div class="col">' + APPS.map(arow).join('') + '</div></div></section>' +
+      '<p class="noresults" id="nores" hidden>No apps match your search.</p>';
+    applyFilter();
+  }
+
+  function applyFilter() {
+    var q = $('#hq').value.trim().toLowerCase(), any = false;
+    Array.prototype.forEach.call(document.querySelectorAll('#homebody [data-name]'), function (el) { el.hidden = q && el.dataset.name.indexOf(q) < 0; });
+    Array.prototype.forEach.call(document.querySelectorAll('#homebody [data-sec]'), function (s) {
+      var vis = s.querySelectorAll('[data-name]:not([hidden])').length; s.hidden = !vis; if (vis) any = true;
+    });
+    var n = $('#nores'); if (n) n.hidden = any;
+  }
+  $('#hq').addEventListener('input', applyFilter);
+
+  var homeScroll = 0, fromHome = false;
+  $('#homebody').addEventListener('click', function (e) {
+    var o = e.target.closest('[data-open]');
+    if (o) { homeScroll = window.scrollY; fromHome = true; location.hash = o.dataset.open; return; }
+  });
+
+  var cur = null;
+  var tt, toastEl = $('#toast');
+  function toast(m) { toastEl.textContent = m; toastEl.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { toastEl.classList.remove('show'); }, 2200); }
+
+  function paint() {
+    var a = cur; if (!a) return;
+    var P = $('#primary'), S = $('#secondary'), L = $('#plabel');
+    $('#fill').style.width = a.state === 'installing' ? a.pct + '%' : '0';
+    $('#wish').setAttribute('aria-pressed', a.wished); $('#wish').setAttribute('aria-label', a.wished ? 'Remove from wishlist' : 'Add to wishlist');
+    if (a.state === 'idle') { L.textContent = 'Install / Download'; S.textContent = a.wished ? 'On your wishlist' : 'Add to wishlist'; S.hidden = false; }
+    if (a.state === 'installing') { L.textContent = 'Cancel · ' + Math.round(a.pct) + '%'; S.hidden = true; }
+    if (a.state === 'installed') { L.textContent = 'Open'; S.textContent = 'Uninstall'; S.hidden = false; }
+  }
+
+  $('#primary').addEventListener('click', function () {
+    var a = cur;
+    if (a.download_url && a.download_url.indexOf('#') !== 0) {
+      window.location.href = a.download_url;
+      toast('Downloading ' + (a.filename || a.short));
+      return;
+    }
+    if (a.state === 'idle') {
+      a.state = 'installing'; a.pct = 0; paint();
+      a.timer = setInterval(function () {
+        a.pct = Math.min(100, a.pct + 12 + Math.random() * 15);
+        if (a.pct >= 100) {
+          clearInterval(a.timer); a.state = 'installed';
+          if (cur === a) toast(a.short + ' ready');
+        }
+        if (cur === a) paint();
+      }, 200);
+    } else if (a.state === 'installing') { clearInterval(a.timer); a.state = 'idle'; paint(); }
+  });
+  $('#secondary').addEventListener('click', function () {
+    var a = cur;
+    if (a.state === 'installed') { a.state = 'idle'; paint(); toast(a.short + ' removed'); }
+    else { a.wished = !a.wished; paint(); toast(a.wished ? 'Added to your wishlist' : 'Removed from your wishlist'); }
+  });
+  $('#wish').addEventListener('click', function () { cur.wished = !cur.wished; paint(); toast(cur.wished ? 'Added to your wishlist' : 'Removed from your wishlist'); });
+  $('#share').addEventListener('click', function () { toast('Link copied'); });
+  $('#aboutbtn').addEventListener('click', function () {
+    var open = $('#about').classList.toggle('open'); this.textContent = open ? 'Show less' : 'Read more'; this.setAttribute('aria-expanded', open);
+  });
+  $('#devlink').addEventListener('click', function (e) { e.preventDefault(); $('#dev').scrollIntoView({ behavior: 'smooth' }); });
+  $('#back').addEventListener('click', function () { if (fromHome) history.back(); else location.hash = 'home'; });
+
+  function showDetail(a) {
+    cur = a;
+    document.title = a.short + ' · PU';
+    $('#home').hidden = true; $('#detail').hidden = false; $('#bar').classList.remove('scrolled');
+    $('#mini').innerHTML = icon(a) + '<span class="t">' + a.short + '</span>';
+    $('#heroic').innerHTML = icon(a);
+    $('#title').textContent = a.name; $('#devlink').textContent = a.dev;
+    $('#stats').innerHTML =
+      '<div class="stat"><b>' + a.size + ' MB</b><small>Size</small></div>' +
+      '<div class="stat"><b><span class="agebox">' + a.age + '</span></b><small>Rated for ' + a.age + '</small></div>' +
+      '<div class="stat"><b>' + (a.cats[1] || 'Package') + '</b><small>Type</small></div>';
+    $('#shots').innerHTML = '';
+    $('#about1').textContent = a.about;
+    $('#about2').textContent = 'Package hosted on PU.';
+    $('#about').classList.remove('open'); $('#aboutbtn').textContent = 'Read more'; $('#aboutbtn').setAttribute('aria-expanded', 'false');
+    $('#tags').innerHTML = a.cats.map(function (c) { return '<span class="chip static">' + c + '</span>'; }).join('');
+    $('#avg').textContent = '—';
+    $('#avgstars').innerHTML = '';
+    $('#total').textContent = 'No reviews';
+    $('#dist').innerHTML = '';
+    $('#revlist').innerHTML = '<p class="empty">No reviews yet.</p>';
+    $('#allrev').hidden = true;
+    $('#filters').innerHTML = '';
+    $('#newlist').innerHTML = '<li>Initial release on PU.</li>';
+    var slug = a.dev.toLowerCase().replace(/[^a-z]/g, '') || 'pu';
+    $('#d1').textContent = 'contact@' + slug + '.example'; $('#d2').textContent = slug + '.example'; $('#d3').textContent = slug + '.example/privacy';
+    $('#similar').innerHTML = '<p class="empty" style="padding:10px 0">No similar apps.</p>';
+    paint(); window.scrollTo(0, 0);
+  }
+  function showHome() {
+    cur = null; document.title = 'PU App Store';
+    $('#detail').hidden = true; $('#home').hidden = false; renderHome();
+    requestAnimationFrame(function () { window.scrollTo(0, homeScroll); });
+  }
+  function route() { var a = byId[location.hash.slice(1)]; if (a) showDetail(a); else showHome(); }
+  window.addEventListener('hashchange', route);
+  route();
+})();
+</script>
+
+<style id="puDrawerStyles">
+.pu-menu-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; background: none;
+  color: inherit; cursor: pointer; display: inline-grid; place-items: center; flex: none;
+}
+.pu-menu-btn:hover { background: rgba(128, 128, 128, 0.16); }
+.pu-menu-btn svg { width: 22px; height: 22px; }
+.pu-drawer-scrim {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 9998;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.pu-drawer-scrim.open { opacity: 1; pointer-events: auto; }
+.pu-drawer {
+  position: fixed; top: 0; bottom: 0; left: 0; width: 250px; max-width: 82vw;
+  background: #0c1119; color: #f2f5fa; border-right: 1px solid #263144;
+  z-index: 9999; padding: 20px 16px; overflow-y: auto;
+  transform: translateX(-100%); transition: transform 0.22s ease;
+  font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  display: flex; flex-direction: column; gap: 4px; box-shadow: 0 18px 50px rgba(0,0,0,0.6);
+}
+.pu-drawer.open { transform: translateX(0); }
+.pu-drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 8px 16px; border-bottom: 1px solid #263144; margin-bottom: 8px;
+}
+.pu-drawer-brand {
+  display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700;
+  color: #f2f5fa; text-decoration: none;
+}
+.pu-drawer-brand span { color: #2589ff; font-size: 22px; }
+.pu-drawer-close {
+  width: 34px; height: 34px; border-radius: 50%; border: 0; background: #1a2433;
+  color: #96a5bb; cursor: pointer; display: grid; place-items: center; font-size: 18px;
+}
+.pu-drawer-close:hover { color: #fff; background: #263144; }
+.pu-drawer-label {
+  font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: #96a5bb;
+  margin: 12px 10px 4px; text-transform: uppercase;
+}
+.pu-drawer a.pu-dlink {
+  display: flex; align-items: center; gap: 12px; padding: 9px 12px;
+  border-radius: 10px; color: #cbd5e1; text-decoration: none; font-size: 14px; font-weight: 500;
+}
+.pu-drawer a.pu-dlink:hover { background: #1a2433; color: #ffffff; }
+.pu-drawer a.pu-dlink.active { background: #142b48; color: #2589ff; font-weight: 600; }
+</style>
+<div class="pu-drawer-scrim" id="puDrawerScrim"></div>
+<aside class="pu-drawer" id="puDrawer" aria-label="Server navigation">
+  <div class="pu-drawer-head">
+    <a class="pu-drawer-brand" href="/"><span>▶</span> PU</a>
+    <button type="button" class="pu-drawer-close" id="puDrawerClose" aria-label="Close menu">✕</button>
+  </div>
+  <div class="pu-drawer-label">EXPLORE</div>
+  <a class="pu-dlink" href="/">⌂ <span>Home</span></a>
+  <a class="pu-dlink" href="/videos/">▷ <span>Videos</span></a>
+  <a class="pu-dlink" href="/shorts/">ϟ <span>Shorts</span></a>
+  <a class="pu-dlink" href="/music/">♫ <span>Music</span></a>
+  <a class="pu-dlink" href="/images/">▧ <span>Images</span></a>
+  <a class="pu-dlink active" href="/apps/">⊞ <span>Apps</span></a>
+  <a class="pu-dlink" href="/files/">📄 <span>All Files</span></a>
+  <div class="pu-drawer-label">YOUR SPACE</div>
+  <a class="pu-dlink" href="/upload/?kind=app">↑ <span>Upload</span></a>
+    <a class="pu-dlink" href="/library/">▣ <span>My Library</span></a>
+  <a class="pu-dlink" href="/messages/">✉ <span>Messages</span></a>
+  <a class="pu-dlink" href="/photos/">▧ <span>Photos</span></a>
+  <a class="pu-dlink" href="/favorites/">♡ <span>Favorites</span></a>
+  <a class="pu-dlink" href="/playlists/">≡ <span>Playlists</span></a>
+  <a class="pu-dlink" href="/history/">◷ <span>History</span></a>
+  <a class="pu-dlink" href="/trash/">♲ <span>Trash</span></a>
+  <a class="pu-dlink" href="/settings/">⚙ <span>Settings</span></a>
+</aside>
+<script>
+(function(){
+  var drawer = document.getElementById('puDrawer');
+  var scrim = document.getElementById('puDrawerScrim');
+  function toggleDrawer(open) {
+    if (!drawer) return;
+    var isOpen = open != null ? open : !drawer.classList.contains('open');
+    drawer.classList.toggle('open', isOpen);
+    if (scrim) scrim.classList.toggle('open', isOpen);
+  }
+  document.addEventListener('click', function(e) {
+    if (e.target.closest('.pu-menu-btn')) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleDrawer();
+    } else if (e.target === scrim || e.target.closest('#puDrawerClose')) {
+      toggleDrawer(false);
+    }
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && drawer && drawer.classList.contains('open')) toggleDrawer(false);
+  });
+})();
+</script>
+
+
+<style id="puSysPillStyle">
+.pu-sys-pill{
+  display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border-radius:999px;
+  background:rgba(15,23,42,.72);border:1px solid rgba(148,163,184,.24);color:#e2e8f0;
+  font:600 12px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-decoration:none;
+  white-space:nowrap;flex-shrink:0;backdrop-filter:blur(10px);font-variant-numeric:tabular-nums;
+  transition:border-color .15s ease,background .15s ease;
+}
+.pu-sys-pill:hover{border-color:#38bdf8;background:rgba(15,23,42,.92);color:#fff;text-decoration:none;}
+.pu-sys-pill .sp-item{display:inline-flex;align-items:center;gap:4px;}
+.pu-sys-pill b{font-weight:700;color:#fff;}
+@media (max-width:980px){.pu-sys-pill .sp-item:nth-child(n+5){display:none;}}
+@media (max-width:700px){.pu-sys-pill{display:none;}}
+</style>
+<script id="puSysPillScript">
+(function(){
+  var pill=document.getElementById('puSysPill');
+  if(!pill)return;
+  function fRate(b){if(!b||b<1024)return Math.round(b||0)+'B';if(b<1048576)return (b/1024).toFixed(0)+'K';return (b/1048576).toFixed(1)+'M';}
+  function fUp(s){var d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);return (d?d+'d ':'')+h+'h '+m+'m';}
+  function set(k,v,t){var e=pill.querySelector('[data-sys="'+k+'"]');if(e){e.textContent=v;if(t&&e.parentElement)e.parentElement.title=t;}}
+  function poll(){
+    fetch('/api/system/stats/',{credentials:'same-origin'})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(d){
+        if(!d)return;
+        set('temp',d.temp_c!=null?(Math.round(d.temp_c)+'°C'):'--', 'CPU Temperature: '+(d.temp_c!=null?d.temp_c+'°C':'N/A'));
+        set('cpu',Math.round(d.cpu_pct)+'%', 'CPU: '+d.cpu_pct+'% ('+d.cores+' cores)');
+        set('ram',Math.round(d.mem_pct)+'%', 'RAM: '+d.mem_pct+'%');
+        set('disk',d.disk_pct.toFixed(1)+'%', 'Disk: '+d.disk_pct+'%');
+        set('net','↓'+fRate(d.net_rx_bps)+'/↑'+fRate(d.net_tx_bps), 'Network RX/TX per sec');
+        set('up',fUp(d.uptime_sec||0), 'Server Uptime');
+      }).catch(function(){});
+  }
+  poll();
+  setInterval(poll,2000);
+})();
+</script>
+
+</body>
+</html>
