@@ -319,16 +319,29 @@ function detectUploadKind(name,selected){
  if(['.apk','.aab','.xapk','.apkm','.exe','.msi','.msix','.dmg','.pkg','.deb','.rpm','.appimage','.flatpak','.ipa','.jar','.bin','.run'].includes(ext))return 'app';
  return 'file';
 }
-function addFiles(files){if(uploadJobs.length+files.length>100){toast('Choose up to 100 files per queue. Clear completed files to add more.');return;}
+function addFiles(files){if(!files.length)return;
  const selected=$('#uploadKind').value,isPublic=$('#uploadVisibility')?$('#uploadVisibility').value==='public':false;
  for(const file of files)uploadJobs.push({file,kind:detectUploadKind(file.name,selected),folder:$('#uploadFolder').value,public:isPublic,state:'waiting',percent:0,message:'Waiting',id:null,cancelled:false});renderUploads();
 }
-function renderUploads(){const container=$('#uploadQueue');if(!container)return;container.replaceChildren();
- uploadJobs.forEach(job=>{const row=document.createElement('div');row.className='upload-row';const info=document.createElement('div'),name=document.createElement('strong'),small=document.createElement('small');name.textContent=job.file.name;small.textContent=`${(job.file.size/1024/1024).toFixed(1)} MB · ${job.kind}${job.public?' · Public':' · Private'}`;info.append(name,small);const bar=document.createElement('progress');bar.max=100;bar.value=job.percent;const state=document.createElement('span');state.className='upload-state';state.textContent=job.message;const b=document.createElement('button');b.className='quiet';
+function renderUploads(){const container=$('#uploadQueue');if(!container)return;
+ const uploading=[],failed=[],waiting=[],finished=[];
+ uploadJobs.forEach(job=>{
+  if(job.state==='uploading')uploading.push(job);
+  else if(job.state==='failed')failed.push(job);
+  else if(job.state==='waiting')waiting.push(job);
+  else finished.push(job);
+ });
+ const doneCount=finished.filter(j=>j.state==='done').length;
+ const visible=[...uploading,...failed,...waiting.slice(0,50),...finished.slice(-25)];
+ const frag=document.createDocumentFragment();
+ visible.forEach(job=>{const row=document.createElement('div');row.className='upload-row';const info=document.createElement('div'),name=document.createElement('strong'),small=document.createElement('small');name.textContent=job.file.name;small.textContent=`${(job.file.size/1024/1024).toFixed(1)} MB · ${job.kind}${job.public?' · Public':' · Private'}`;info.append(name,small);const bar=document.createElement('progress');bar.max=100;bar.value=job.percent;const state=document.createElement('span');state.className='upload-state';state.textContent=job.message;const b=document.createElement('button');b.className='quiet';
  if(job.state==='failed'){b.textContent='Retry';b.onclick=()=>{job.state='waiting';job.cancelled=false;job.percent=0;job.id=null;pump();};}
  else if(['waiting','uploading'].includes(job.state)){b.textContent='Cancel';b.onclick=()=>{job.cancelled=true;if(job.state==='waiting'){job.state='cancelled';job.message='Cancelled';}renderUploads();};}
- else{b.textContent=job.state==='done'?'Uploaded':'Cancelled';b.disabled=true;}row.append(info,bar,state,b);container.append(row);});
- $('#queueSummary').textContent=`${uploadJobs.filter(j=>j.state==='done').length} / ${uploadJobs.length} uploaded · ${activeUploads} active`;
+ else{b.textContent=job.state==='done'?'Uploaded':'Cancelled';b.disabled=true;}row.append(info,bar,state,b);frag.append(row);});
+ const hiddenCount=uploadJobs.length-visible.length;
+ if(hiddenCount>0){const note=document.createElement('p');note.className='muted';note.textContent=`Showing ${visible.length} of ${uploadJobs.length} files (${waiting.length} waiting · ${failed.length} failed · ${doneCount} uploaded).`;frag.append(note);}
+ container.replaceChildren(frag);
+ $('#queueSummary').textContent=`${doneCount} / ${uploadJobs.length} uploaded · ${activeUploads} active${failed.length?` · ${failed.length} failed`:''}`;
 }
 function pump(){while(activeUploads<2){const job=uploadJobs.find(j=>j.state==='waiting'&&!j.cancelled);if(!job)break;job.state='uploading';activeUploads++;runUpload(job).finally(()=>{activeUploads--;renderUploads();pump();});}renderUploads();}
 async function runUpload(job){
@@ -347,7 +360,11 @@ init();
 // Processing uses an independent server queue and survives closing this browser.
 setInterval(async()=>{
  if(!$('#uploadQueue'))return;
- for(const job of uploadJobs.filter(j=>j.state==='done'&&j.media&&!j.processed)){
-  try{const r=await fetch(`/api/media/${job.media}/status/`);if(!r.ok)continue;const data=await r.json();job.message=data.status==='ready'?(data.public?'Ready · posted on Home':'Ready · private'):data.status==='failed'?'Processing failed · retry in My Library':`Uploaded · ${data.status}`;job.processed=['ready','failed'].includes(data.status);}catch{}
- }renderUploads();
+ const pending=uploadJobs.filter(j=>j.state==='done'&&j.media&&!j.processed).slice(0,20);
+ if(!pending.length)return;
+ let changed=false;
+ for(const job of pending){
+  try{const r=await fetch(`/api/media/${job.media}/status/`);if(!r.ok)continue;const data=await r.json();const msg=data.status==='ready'?(data.public?'Ready · posted on Home':'Ready · private'):data.status==='failed'?'Processing failed · retry in My Library':`Uploaded · ${data.status}`;if(msg!==job.message){job.message=msg;changed=true;}if(['ready','failed'].includes(data.status)){job.processed=true;changed=true;}}catch{}
+ }
+ if(changed)renderUploads();
 },6000);

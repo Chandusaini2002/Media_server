@@ -11,11 +11,11 @@ const scheduler=source.slice(source.indexOf('function pump(){'),source.indexOf('
    if(url.includes('/finish/')){active--;finished++;return {id:String(finished),status:'ready',public:Boolean(data&&data.public)};}
    if(url.includes('/cancel/')){active--;return {};}
  }};
- for(let i=0;i<100;i++)context.uploadJobs.push({file:new Blob(['1234567890']),kind:'video',folder:'',public:true,state:'waiting',cancelled:false});
+ for(let i=0;i<1000;i++)context.uploadJobs.push({file:new Blob(['1234567890']),kind:'photo',folder:'',public:true,state:'waiting',cancelled:false});
  vm.createContext(context);vm.runInContext(scheduler,context);vm.runInContext('pump()',context);
- while(finished<100)await new Promise(r=>setTimeout(r,10));
- assert.equal(max,2);assert.equal(finished,100);assert(context.uploadJobs.every(j=>j.state==='done'));
- console.log('PASS: 100 selected files finish with at most 2 simultaneous uploads.');
+ while(finished<1000)await new Promise(r=>setTimeout(r,10));
+ assert.equal(max,2);assert.equal(finished,1000);assert(context.uploadJobs.every(j=>j.state==='done'));
+ console.log('PASS: 1000 selected files finish with at most 2 simultaneous uploads.');
  // A failing file releases its slot and the other queued files still complete.
  context.uploadJobs=[{file:new Blob(['x']),kind:'video',state:'waiting',cancelled:false},{file:new Blob(['x']),kind:'video',state:'waiting',cancelled:false}];
  let attempts=0;const goodApi=context.api;context.api=async(url,data)=>{if(url.endsWith('/start/')&&attempts++===0)throw new Error('Invalid file');return goodApi(url,data);};
