@@ -43,7 +43,7 @@
         </div>
         {% if text_preview %}<pre class="text-preview">{{ text_preview }}</pre>{% endif %}
       {% else %}
-        <video id="watchVideo" data-id="{{ item.pk }}" data-position="{{ position }}" controls playsinline preload="metadata" {% if item.thumb %}poster="{% url 'thumb' item.pk %}"{% endif %} src="{% url 'stream' item.pk %}"></video>
+        <video id="watchVideo" data-id="{{ item.pk }}" data-position="{{ position }}" data-position-updated="{{ position_updated }}" controls playsinline preload="metadata" {% if item.thumb %}poster="{% url 'thumb' item.pk %}"{% endif %} src="{% url 'stream' item.pk %}"></video>
       {% endif %}
     </div>
     {% else %}

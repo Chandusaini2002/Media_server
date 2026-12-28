@@ -479,12 +479,34 @@ body.sidebar-collapsed .main { margin-left: 0; }
 
   var DEMO_VIDEOS = [];
 
+  var currentUserId = '{{ user.pk|default:"" }}';
+  var isAuthenticated = Boolean(currentUserId);
   var serverRaw = [];
   try { serverRaw = JSON.parse(($('serverVideosData') || {}).textContent || '[]'); } catch (e) {}
 
   function getCsrf() {
     var m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
     return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function progressKey(pk) {
+    return 'pu_video_progress:' + (currentUserId || 'guest') + ':' + pk;
+  }
+  function readLocalProgress(pk) {
+    if (!pk) return null;
+    try {
+      var raw = JSON.parse(localStorage.getItem(progressKey(pk)) || 'null');
+      if (raw && typeof raw.seconds === 'number' && isFinite(raw.seconds) && raw.seconds >= 0) {
+        return { seconds: raw.seconds, updated: Number(raw.updated) || 0 };
+      }
+    } catch (e) {}
+    return null;
+  }
+  function writeLocalProgress(pk, seconds) {
+    if (!pk) return;
+    try {
+      localStorage.setItem(progressKey(pk), JSON.stringify({ seconds: seconds, updated: Date.now() }));
+    } catch (e) {}
   }
 
   var videos = serverRaw.concat(DEMO_VIDEOS).map(function (v, i) {
@@ -497,6 +519,8 @@ body.sidebar-collapsed .main { margin-left: 0; }
       views: typeof v.views === 'number' ? v.views : 0,
       age: v.age || 'Recently added',
       dur: v.dur || 0,
+      position: typeof v.position === 'number' && isFinite(v.position) ? v.position : 0,
+      position_updated: Number(v.position_updated) || 0,
       hue: v.hue != null ? v.hue : (i * 47 + 180) % 360,
       src: v.src || '',
       download_url: v.download_url || '',
@@ -649,6 +673,92 @@ body.sidebar-collapsed .main { margin-left: 0; }
   /* Watch Player & Procedural Canvas Renderer */
   var vidEl = $('vid'), cv = $('cv'), ctx = cv.getContext('2d');
   var rafId = null, lastTick = 0, useCanvas = true;
+  var pendingResumePos = 0, resumeApplied = true, seekInProgress = false, lastProgressSaveTs = 0, watchActive = false;
+
+  function resolveSavedPosition(v) {
+    if (!v || !v.pk) return 0;
+    var serverPos = (typeof v.position === 'number' && isFinite(v.position) && v.position > 0) ? v.position : 0;
+    var serverUpdated = Number(v.position_updated) || 0;
+    var local = readLocalProgress(v.pk);
+    var pos = isAuthenticated
+      ? ((local && (local.updated > serverUpdated || serverPos <= 0)) ? local.seconds : serverPos)
+      : (local ? local.seconds : 0);
+    if (!isFinite(pos) || pos < 0) pos = 0;
+    return pos;
+  }
+
+  function canSeekTo(pos) {
+    if (!vidEl.seekable || vidEl.seekable.length === 0) return false;
+    for (var i = 0; i < vidEl.seekable.length; i++) {
+      if (pos >= vidEl.seekable.start(i) && pos <= vidEl.seekable.end(i)) return true;
+    }
+    return false;
+  }
+
+  function saveVideoProgress(force, explicitSeconds) {
+    if (!watchActive || useCanvas) return;
+    var v = videos[state.curId];
+    if (!v || !v.pk) return;
+    var hasExplicit = typeof explicitSeconds === 'number' && isFinite(explicitSeconds) && explicitSeconds >= 0;
+    var rawSeconds;
+    if (hasExplicit) {
+      rawSeconds = explicitSeconds;
+    } else {
+      if (!resumeApplied || seekInProgress || vidEl.readyState < 1 || !isFinite(vidEl.duration) || vidEl.duration <= 0) return;
+      if (!force && Date.now() - lastProgressSaveTs < 5000) return;
+      rawSeconds = vidEl.currentTime;
+    }
+    if (!isFinite(rawSeconds) || rawSeconds < 0) return;
+    var seconds = (!hasExplicit && isFinite(vidEl.duration) && vidEl.duration > 0 && vidEl.duration - rawSeconds <= 2) ? 0 : rawSeconds;
+    lastProgressSaveTs = Date.now();
+    v.position = seconds;
+    v.position_updated = lastProgressSaveTs;
+    writeLocalProgress(v.pk, seconds);
+    if (!isAuthenticated) return;
+    fetch('/media/' + encodeURIComponent(v.pk) + '/progress/', {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+      body: JSON.stringify({ seconds: seconds })
+    }).catch(function () {});
+  }
+
+  function applyPendingResume(allowWithoutSeekable) {
+    if (!watchActive || useCanvas || resumeApplied || seekInProgress) return;
+    if (!isFinite(vidEl.duration) || vidEl.duration <= 0) return;
+    var v = videos[state.curId];
+    if (pendingResumePos >= vidEl.duration - 2) {
+      pendingResumePos = 0;
+      resumeApplied = true;
+      saveVideoProgress(true, 0);
+      updatePlayerControls();
+      return;
+    }
+    var target = Math.min(pendingResumePos, Math.max(0, vidEl.duration - 0.5));
+    if (!canSeekTo(target) && !allowWithoutSeekable && vidEl.readyState < 3) return;
+    seekInProgress = true;
+    try {
+      vidEl.currentTime = target;
+      state.pos = target;
+      if (Math.abs(vidEl.currentTime - target) <= 2) {
+        seekInProgress = false;
+        resumeApplied = true;
+      }
+    } catch (e) {
+      seekInProgress = false;
+    }
+    updatePlayerControls();
+  }
+
+  function updatePlayUrl(pk) {
+    try {
+      var u = new URL(location.href);
+      if (pk) u.searchParams.set('play', String(pk));
+      else u.searchParams.delete('play');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    } catch (e) {}
+  }
 
   function drawCanvasFrame() {
     var v = videos[state.curId] || videos[0];
@@ -696,7 +806,7 @@ body.sidebar-collapsed .main { margin-left: 0; }
     var v = videos[state.curId] || videos[0];
     if (!v) return;
     var d = (!useCanvas && vidEl.duration && isFinite(vidEl.duration)) ? vidEl.duration : v.dur;
-    var c = (!useCanvas) ? vidEl.currentTime : state.pos;
+    var c = (!useCanvas) ? ((!resumeApplied && pendingResumePos > 0) ? pendingResumePos : vidEl.currentTime) : state.pos;
     $('cur').textContent = fmtDur(c);
     $('dur').textContent = fmtDur(d);
     $('seek').value = d > 0 ? Math.round((c / d) * 1000) : 0;
@@ -720,17 +830,30 @@ body.sidebar-collapsed .main { margin-left: 0; }
 
   function openWatch(id) {
     if (!videos.length) return;
+    if (watchActive) saveVideoProgress(true);
     restoreVideoToMainPlayer();
     var v = videos.find(function (x) { return x.id === id; }) || videos[0];
     state.curId = v.id;
-    state.pos = 0;
+    watchActive = true;
+    var savedPos = resolveSavedPosition(v);
+    if (v.dur > 0 && savedPos >= v.dur - 2) {
+      savedPos = 0;
+    }
+    pendingResumePos = savedPos > 0.5 ? savedPos : 0;
+    resumeApplied = !(pendingResumePos > 0);
+    seekInProgress = false;
+    lastProgressSaveTs = 0;
+    state.pos = pendingResumePos;
+    updatePlayUrl(v.pk);
     $('home').hidden = true;
     $('chips').hidden = true;
     $('watch').hidden = false;
 
     if (v.src) {
       useCanvas = false;
+      vidEl.pause();
       vidEl.src = v.src;
+      vidEl.load();
       vidEl.hidden = false;
       cv.hidden = true;
       $('note').hidden = true;
@@ -782,7 +905,11 @@ body.sidebar-collapsed .main { margin-left: 0; }
 
     renderComments(v);
     renderUpNext(v);
-    setPlaying(true);
+    if (pendingResumePos > 0) {
+      setPlaying(false);
+    } else {
+      setPlaying(true);
+    }
     window.scrollTo(0, 0);
   }
 
@@ -863,12 +990,20 @@ body.sidebar-collapsed .main { margin-left: 0; }
     window.scrollTo(0, 0);
   }
   function closeMiniplayer() {
+    saveVideoProgress(true);
     restoreVideoToMainPlayer();
     setPlaying(false);
+    watchActive = false;
+    updatePlayUrl('');
   }
 
   function showHomeView() {
-    if (!miniActive) setPlaying(false);
+    if (!miniActive) {
+      saveVideoProgress(true);
+      setPlaying(false);
+      watchActive = false;
+      updatePlayUrl('');
+    }
     $('watch').hidden = true;
     $('chips').hidden = false;
     $('home').hidden = false;
@@ -976,8 +1111,35 @@ body.sidebar-collapsed .main { margin-left: 0; }
   $('pp').addEventListener('click', function () { setPlaying(!state.playing); });
   cv.addEventListener('click', function () { setPlaying(!state.playing); });
   vidEl.addEventListener('click', function () { setPlaying(!state.playing); });
-  vidEl.addEventListener('timeupdate', updatePlayerControls);
-  vidEl.addEventListener('ended', function () { if (state.autoplayNext && videos.length > 1) playNextVideo(); else setPlaying(false); });
+  vidEl.addEventListener('loadedmetadata', function () { applyPendingResume(false); });
+  vidEl.addEventListener('durationchange', function () { applyPendingResume(false); });
+  vidEl.addEventListener('canplay', function () { applyPendingResume(true); });
+  vidEl.addEventListener('seeked', function () {
+    if (seekInProgress) {
+      seekInProgress = false;
+      resumeApplied = true;
+      updatePlayerControls();
+      return;
+    }
+    saveVideoProgress(true);
+  });
+  vidEl.addEventListener('pause', function () { saveVideoProgress(true); });
+  vidEl.addEventListener('timeupdate', function () {
+    updatePlayerControls();
+    saveVideoProgress(false);
+  });
+  vidEl.addEventListener('ended', function () {
+    pendingResumePos = 0;
+    resumeApplied = true;
+    seekInProgress = false;
+    saveVideoProgress(true, 0);
+    if (state.autoplayNext && videos.length > 1) playNextVideo(); else setPlaying(false);
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') saveVideoProgress(true);
+  });
+  window.addEventListener('pagehide', function () { saveVideoProgress(true); });
+  window.addEventListener('beforeunload', function () { saveVideoProgress(true); });
   vidEl.addEventListener('error', function () {
     if (!useCanvas) {
       useCanvas = true; vidEl.hidden = true; cv.hidden = false; $('note').hidden = false;
@@ -989,8 +1151,12 @@ body.sidebar-collapsed .main { margin-left: 0; }
   $('seek').addEventListener('input', function () {
     var v = videos[state.curId] || videos[0];
     var frac = +this.value / 1000;
-    if (!useCanvas && vidEl.duration) vidEl.currentTime = frac * vidEl.duration;
-    else { state.pos = frac * v.dur; drawCanvasFrame(); updatePlayerControls(); }
+    if (!useCanvas && vidEl.duration && isFinite(vidEl.duration)) {
+      pendingResumePos = 0;
+      resumeApplied = true;
+      seekInProgress = false;
+      try { vidEl.currentTime = frac * vidEl.duration; } catch (e) {}
+    } else { state.pos = frac * v.dur; drawCanvasFrame(); updatePlayerControls(); }
   });
 
   $('muteBtn').addEventListener('click', function () {

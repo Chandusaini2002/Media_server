@@ -344,8 +344,16 @@ def browse(request, section='home', username=None):
     if section=='video':
         liked_pks = set(MediaLike.objects.filter(user=request.user).values_list('media_id', flat=True)) if request.user.is_authenticated else set()
         followed_ids = set(Follow.objects.filter(user=request.user).values_list('creator_id', flat=True)) if request.user.is_authenticated else set()
+        progress_map = (
+            {
+                row.media_id: (float(row.seconds or 0.0), int(row.updated.timestamp() * 1000) if row.updated else 0)
+                for row in Progress.objects.filter(user=request.user)
+            }
+            if request.user.is_authenticated else {}
+        )
         server_videos=[]
         for idx,m in enumerate(items.select_related('owner')[:100]):
+            prog_sec, prog_updated = progress_map.get(m.pk, (0.0, 0))
             real_comments = [
                 {
                     'user': f'@{c.user.username}',
@@ -367,6 +375,8 @@ def browse(request, section='home', username=None):
                 'comments':real_comments,
                 'age':m.created.strftime('%b %d, %Y') if m.created else 'Recently added',
                 'dur':round(m.duration) if m.duration else 0,
+                'position':prog_sec,
+                'position_updated':prog_updated,
                 'hue':(idx*43+160)%360,
                 'src':reverse('stream',args=[m.pk]),
                 'download_url':reverse('stream',args=[m.pk])+'?download=1',
@@ -463,6 +473,7 @@ def detail(request,pk):
         'search_action':'/library/' if item.owner_id==request.user.pk and not explore else '/',
         'item':item,
         'position':progress.seconds if progress else 0,
+        'position_updated':int(progress.updated.timestamp()*1000) if (progress and progress.updated) else 0,
         'playlists':Playlist.objects.filter(owner=request.user) if request.user.is_authenticated else [],
         'all_folders':Folder.objects.filter(owner=request.user).order_by('name') if request.user.is_authenticated else [],
     })

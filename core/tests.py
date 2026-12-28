@@ -128,6 +128,29 @@ class MediaServerTests(TestCase):
         m=self.media()
         for value in [-1,'nan','inf']:
             self.assertEqual(self.post_json(f'/media/{m.pk}/progress/',{'seconds':value}).status_code,400)
+
+    def test_video_progress_saved_and_returned_for_resume(self):
+        m=self.media(public=True,kind='video')
+        m.duration=1200;m.save(update_fields=['duration'])
+        res=self.post_json(f'/media/{m.pk}/progress/',{'seconds':755})
+        self.assertEqual(res.status_code,200)
+        detail_res=self.client.get(f'/media/{m.pk}/')
+        self.assertEqual(detail_res.context['position'],755)
+        self.assertGreater(detail_res.context['position_updated'],0)
+        self.assertContains(detail_res,'data-position="755.0"')
+        videos_res=self.client.get('/videos/')
+        payload=json.loads(videos_res.context['server_videos_json'])
+        entry=next(item for item in payload if item['pk']==str(m.pk))
+        self.assertEqual(entry['position'],755.0)
+        self.assertGreater(entry['position_updated'],0)
+        # Other users do not receive Alice's saved position.
+        other=Client()
+        other_res=other.get('/videos/')
+        other_entry=next(item for item in json.loads(other_res.context['server_videos_json']) if item['pk']==str(m.pk))
+        self.assertEqual(other_entry['position'],0.0)
+        # Resetting to 0 (finished video) persists cleanly.
+        self.assertEqual(self.post_json(f'/media/{m.pk}/progress/',{'seconds':0}).status_code,200)
+        self.assertEqual(self.client.get(f'/media/{m.pk}/').context['position'],0)
     def test_login_throttle(self):
         self.client.logout()
         for _ in range(15):self.client.post('/login/',{'username':'alice','password':'wrong'})
