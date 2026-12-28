@@ -689,6 +689,7 @@ def profile(request):
     return render(request,'settings.html',{
         'password_form':password_form,
         'used':usage(request.user),
+        'server_hw':_read_server_hardware(),
         'trash_items':list(trash_qs[:50]),
         'trash_count':trash_qs.count(),
         'trash_size':trash_qs.aggregate(total=Sum('size'))['total'] or 0,
@@ -1036,6 +1037,160 @@ def _hotspot_summary():
         except Exception:
             pass
     return info
+
+def _read_server_hardware():
+    import platform, subprocess, time as _time
+    now = _time.monotonic()
+    cores = os.cpu_count() or 1
+    try:
+        load1, load5, load15 = [round(x, 2) for x in os.getloadavg()]
+    except Exception:
+        load1 = load5 = load15 = 0.0
+
+    cpu_pct = 0.0
+    cur_cpu = _read_cpu_times()
+    if cur_cpu:
+        prev_cpu = _SYS_PREV.get('hw_cpu')
+        if not prev_cpu or (now - _SYS_PREV.get('hw_ts', 0)) > 15:
+            _time.sleep(0.1)
+            prev_cpu = cur_cpu
+            cur_cpu = _read_cpu_times() or cur_cpu
+        d_idle = cur_cpu[0] - prev_cpu[0]
+        d_total = cur_cpu[1] - prev_cpu[1]
+        if d_total > 0:
+            cpu_pct = round(max(0.0, min(100.0, 100.0 * (1.0 - d_idle / d_total))), 1)
+        _SYS_PREV['hw_cpu'] = cur_cpu
+        _SYS_PREV['hw_ts'] = now
+    else:
+        # Cross-platform fallback for macOS CPU utilization from load average.
+        cpu_pct = round(max(0.0, min(100.0, (load1 / max(1, cores)) * 100.0)), 1)
+
+    cpu_freq_mhz = None
+    cpu_model = ''
+    for freq_path in (
+        '/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq',
+        '/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq',
+    ):
+        try:
+            raw = Path(freq_path).read_text(encoding='utf-8').strip()
+            cpu_freq_mhz = round(int(raw) / 1000.0, 0)
+            break
+        except Exception:
+            continue
+    if cpu_freq_mhz is None:
+        try:
+            with open('/proc/cpuinfo', 'r', encoding='utf-8') as f:
+                for line in f:
+                    if line.lower().startswith('cpu mhz'):
+                        cpu_freq_mhz = round(float(line.split(':', 1)[1].strip()), 0)
+                    elif not cpu_model and line.lower().startswith(('model name', 'model\t')):
+                        cpu_model = line.split(':', 1)[1].strip()
+        except Exception:
+            pass
+    if not cpu_model or cpu_freq_mhz is None:
+        try:
+            if not cpu_model:
+                r = subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], capture_output=True, text=True, timeout=2)
+                if r.returncode == 0 and r.stdout.strip():
+                    cpu_model = r.stdout.strip()
+            if cpu_freq_mhz is None:
+                r = subprocess.run(['sysctl', '-n', 'hw.cpufrequency'], capture_output=True, text=True, timeout=2)
+                if r.returncode == 0 and r.stdout.strip().isdigit():
+                    cpu_freq_mhz = round(int(r.stdout.strip()) / 1_000_000.0, 0)
+        except Exception:
+            pass
+
+    temp_c = None
+    for tz in ('/sys/class/thermal/thermal_zone0/temp', '/sys/class/hwmon/hwmon0/temp1_input'):
+        try:
+            raw = Path(tz).read_text(encoding='utf-8').strip()
+            temp_c = round(int(raw) / 1000.0, 1)
+            break
+        except Exception:
+            continue
+
+    mem_total = mem_avail = swap_total = swap_free = 0
+    try:
+        with open('/proc/meminfo', 'r', encoding='utf-8') as f:
+            for line in f:
+                if line.startswith('MemTotal:'): mem_total = int(line.split()[1]) * 1024
+                elif line.startswith('MemAvailable:'): mem_avail = int(line.split()[1]) * 1024
+                elif line.startswith('SwapTotal:'): swap_total = int(line.split()[1]) * 1024
+                elif line.startswith('SwapFree:'): swap_free = int(line.split()[1]) * 1024
+    except Exception:
+        pass
+    mem_used = max(0, mem_total - mem_avail)
+    if not mem_total:
+        try:
+            rt = subprocess.run(['sysctl', '-n', 'hw.memsize'], capture_output=True, text=True, timeout=2)
+            rv = subprocess.run(['vm_stat'], capture_output=True, text=True, timeout=2)
+            if rt.returncode == 0 and rt.stdout.strip().isdigit():
+                mem_total = int(rt.stdout.strip())
+            if rv.returncode == 0 and mem_total:
+                page_size = 4096
+                pages = {}
+                for line in rv.stdout.splitlines():
+                    m_ps = re.search(r'page size of (\d+) bytes', line)
+                    if m_ps:
+                        page_size = int(m_ps.group(1))
+                    if ':' in line:
+                        k, v = line.split(':', 1)
+                        digits = re.sub(r'[^\d]', '', v)
+                        if digits:
+                            pages[k.strip()] = int(digits)
+                active = pages.get('Pages active', 0)
+                wired = pages.get('Pages wired down', 0)
+                compressed = pages.get('Pages occupied by compressor', 0)
+                mem_used = min(mem_total, (active + wired + compressed) * page_size)
+        except Exception:
+            pass
+    mem_pct = round(100.0 * mem_used / mem_total, 1) if mem_total else 0.0
+
+    try:
+        du = shutil.disk_usage(settings.STORAGE_ROOT)
+        disk_total, disk_used, disk_free = du.total, du.used, du.free
+        disk_pct = round(100.0 * disk_used / disk_total, 1) if disk_total else 0.0
+    except Exception:
+        disk_total = disk_used = disk_free = 0
+        disk_pct = 0.0
+
+    uptime_sec = 0
+    try:
+        uptime_sec = int(float(Path('/proc/uptime').read_text(encoding='utf-8').split()[0]))
+    except Exception:
+        try:
+            rb = subprocess.run(['sysctl', '-n', 'kern.boottime'], capture_output=True, text=True, timeout=2)
+            m_bt = re.search(r'sec\s*=\s*(\d+)', rb.stdout or '')
+            if rb.returncode == 0 and m_bt:
+                uptime_sec = max(0, int(_time.time() - int(m_bt.group(1))))
+        except Exception:
+            pass
+
+    return {
+        'platform': platform.system(),
+        'cpu_pct': cpu_pct,
+        'cpu_freq_mhz': cpu_freq_mhz,
+        'cpu_freq_ghz': round(cpu_freq_mhz / 1000.0, 2) if cpu_freq_mhz else None,
+        'cpu_model': cpu_model or platform.processor() or platform.machine(),
+        'cores': cores,
+        'load': [load1, load5, load15],
+        'temp_c': temp_c,
+        'mem_total': mem_total,
+        'mem_used': mem_used,
+        'mem_pct': mem_pct,
+        'swap_total': swap_total,
+        'swap_used': max(0, swap_total - swap_free),
+        'disk_total': disk_total,
+        'disk_used': disk_used,
+        'disk_free': disk_free,
+        'disk_pct': disk_pct,
+        'uptime_sec': uptime_sec,
+    }
+
+@login_required
+@require_GET
+def server_hardware(request):
+    return JsonResponse(_read_server_hardware())
 
 @login_required
 @require_GET

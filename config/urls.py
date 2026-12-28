@@ -8,6 +8,7 @@ urlpatterns=[
  path('media/<uuid:pk>/share/',v.share_action,name='share_action'),
  path('api/search/',v.search_suggestions),
  path('api/system/stats/',v.system_stats,name='system_stats'),
+ path('api/server/hardware/',v.server_hardware,name='server_hardware'),
  path('settings/avatar/',v.avatar_upload),path('avatar/<str:username>/',v.avatar_file),path('api/media/<uuid:pk>/status/',v.media_status),path('api/media/<uuid:pk>/view/',v.media_view_hit,name='media_view_hit'),path('api/media/<uuid:pk>/like/',v.media_like_toggle,name='media_like_toggle'),path('api/media/<uuid:pk>/comment/',v.media_comment_create,name='media_comment_create'),
  path('admin/',admin.site.urls),path('',v.browse,name='home'),
  path('login/',v.auth_page,name='login'),path('signup/',v.auth_page,{'signup':True},name='signup'),path('logout/',v.signout,name='logout'),

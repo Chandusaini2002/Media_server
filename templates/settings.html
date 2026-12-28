@@ -86,6 +86,10 @@
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
           <span>Storage</span>
         </button>
+        <button type="button" class="stg-nav-item" data-stg-tab="server" aria-selected="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></svg>
+          <span>Server</span>
+        </button>
         <button type="button" class="stg-nav-item" data-stg-tab="favorites" aria-selected="false">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
           <span>Favorites</span>
@@ -391,6 +395,95 @@
           </div>
         </aside>
         {% endif %}
+      </section>
+
+      <!-- SERVER HEALTH -->
+      <section class="stg-panel" data-stg-panel="server" aria-labelledby="stgHeadingServer" hidden>
+        <div class="stg-section-head">
+          <h2 id="stgHeadingServer">Server</h2>
+          <p>Live hardware metrics read directly from the host running PU Media ({{ server_hw.platform }}).</p>
+        </div>
+
+        <div class="stg-hw-grid" id="stgServerHw">
+          <article class="stg-card stg-hw-card">
+            <div class="stg-card-head">
+              <span class="stg-card-ico">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+              </span>
+              <div>
+                <h3>Processor</h3>
+                <p id="hwCpuSpeed">{% if server_hw.cpu_freq_ghz %}{{ server_hw.cpu_freq_ghz }} GHz{% else %}Clock unavailable{% endif %} · {{ server_hw.cores }} core{{ server_hw.cores|pluralize }}</p>
+              </div>
+            </div>
+            <div class="stg-hw-value-row">
+              <strong class="stg-hw-big" id="hwCpuPct">{{ server_hw.cpu_pct }}%</strong>
+              <span class="stg-hint" id="hwLoad">Load {{ server_hw.load.0 }}</span>
+            </div>
+            <div class="stg-quota-bar stg-quota-bar-lg" aria-hidden="true"><i id="hwCpuBar" style="width:{{ server_hw.cpu_pct }}%"></i></div>
+            <small class="stg-hint" id="hwCpuModel">{{ server_hw.cpu_model }}</small>
+          </article>
+
+          <article class="stg-card stg-hw-card">
+            <div class="stg-card-head">
+              <span class="stg-card-ico">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 19v-3M10 19v-3M14 19v-3M18 19v-3M8 11V9M16 11V9M12 11V9M2 15h20M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7z"/></svg>
+              </span>
+              <div>
+                <h3>RAM (Memory)</h3>
+                <p id="hwRamMeta">{{ server_hw.mem_used|filesizeformat }} / {{ server_hw.mem_total|filesizeformat }}</p>
+              </div>
+            </div>
+            <div class="stg-hw-value-row">
+              <strong class="stg-hw-big" id="hwRamPct">{{ server_hw.mem_pct }}%</strong>
+              <span class="stg-hint" id="hwRamSwap">{% if server_hw.swap_total %}Swap {{ server_hw.swap_used|filesizeformat }}{% else %}System memory{% endif %}</span>
+            </div>
+            <div class="stg-quota-bar stg-quota-bar-lg" aria-hidden="true"><i id="hwRamBar" style="width:{{ server_hw.mem_pct }}%"></i></div>
+            <small class="stg-hint">Live physical memory usage</small>
+          </article>
+
+          <article class="stg-card stg-hw-card">
+            <div class="stg-card-head">
+              <span class="stg-card-ico">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+              </span>
+              <div>
+                <h3>Disk Storage</h3>
+                <p id="hwDiskMeta">{{ server_hw.disk_used|filesizeformat }} / {{ server_hw.disk_total|filesizeformat }}</p>
+              </div>
+            </div>
+            <div class="stg-hw-value-row">
+              <strong class="stg-hw-big" id="hwDiskPct">{{ server_hw.disk_pct }}%</strong>
+              <span class="stg-hint" id="hwDiskFree">{{ server_hw.disk_free|filesizeformat }} free</span>
+            </div>
+            <div class="stg-quota-bar stg-quota-bar-lg" aria-hidden="true"><i id="hwDiskBar" style="width:{{ server_hw.disk_pct }}%"></i></div>
+            <small class="stg-hint">Volume hosting PU Media storage</small>
+          </article>
+
+          <article class="stg-card stg-hw-card">
+            <div class="stg-card-head">
+              <span class="stg-card-ico">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+              </span>
+              <div>
+                <h3>Temperature</h3>
+                <p id="hwTempStatus">{% if server_hw.temp_c != None %}CPU thermal sensor{% else %}Sensor unavailable on {{ server_hw.platform }}{% endif %}</p>
+              </div>
+            </div>
+            <div class="stg-hw-value-row">
+              <strong class="stg-hw-big" id="hwTempVal">{% if server_hw.temp_c != None %}{{ server_hw.temp_c }} °C{% else %}N/A{% endif %}</strong>
+              <span class="stg-hint" id="hwUptime">Uptime --</span>
+            </div>
+            <div class="stg-quota-bar stg-quota-bar-lg" aria-hidden="true"><i id="hwTempBar" style="width:{% if server_hw.temp_c != None %}{{ server_hw.temp_c }}{% else %}0{% endif %}%"></i></div>
+            <small class="stg-hint">{% if server_hw.temp_c != None %}Live thermal zone reading{% else %}Hardware temperature requires Raspberry Pi / Linux thermal sensors{% endif %}</small>
+          </article>
+        </div>
+
+        <div class="stg-card stg-hw-footer-card">
+          <div class="sys-foot" style="border-top:0;padding-top:0;">
+            <span><strong class="sys-badge"><i class="sys-dot"></i> LIVE</strong> &nbsp;Refreshing every 3 seconds from the server</span>
+            <span>{% if user.is_staff %}<a href="/server-status/">Open full Server Status →</a>{% else %}{{ server_hw.platform }} host{% endif %}</span>
+          </div>
+        </div>
       </section>
 
       <!-- FAVORITES -->

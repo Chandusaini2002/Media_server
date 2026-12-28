@@ -53,12 +53,16 @@ document.addEventListener('submit',async e=>{
  if(method==='post'&&/^\/media\/[^/]+\/action\/$/.test(target.pathname)&&['trash','delete'].includes(data.get('action'))){
    const password=await askPassword(data.get('action'));if(password===null)return;data.set('password',password);
  }
- if(method==='get'){const u=target;u.search=new URLSearchParams(data).toString();navigate(u.href).catch(e=>toast(e.message));}
+ if(method==='get'){const u=target;u.search=new URLSearchParams(data).toString();u.searchParams.delete('page');navigate(u.href).catch(e=>toast(e.message));}
  else navigate(target.href,true,{method:'POST',body:data}).catch(e=>toast(e.message));
 });
 window.addEventListener('popstate',()=>navigate(location.href,false).catch(()=>location.reload()));
 window.addEventListener('beforeunload',e=>{if(activeUploads||uploadJobs.some(j=>j.state==='waiting')){e.preventDefault();e.returnValue='';}});
 if(localStorage.getItem('media-theme')==='light')document.body.classList.add('light');
+document.addEventListener('toggle',e=>{
+ const details=e.target;
+ if(details?.tagName==='DETAILS'){const card=details.closest('.media-card');if(card)card.classList.toggle('menu-open',details.open);}
+},true);
 function playTrack(index){
  if(!queue.length)return;queueIndex=(index+queue.length)%queue.length;const t=queue[queueIndex];
  $$('#main video').forEach(v=>v.pause());audio.src=t.url;audio.dataset.id=t.id;shell.hidden=false;$('#trackTitle').textContent=t.title;$('#trackCreator').textContent='@'+t.creator;
@@ -330,32 +334,64 @@ function initSettingsPage(){
   try{localStorage.setItem('media-theme',light?'light':'dark');}catch{}
   syncTheme();
  }));
- // Staff live system telemetry inside Storage tab
+ // Live server hardware metrics (RAM, storage, processor speed, temperature) for all signed-in users
+ const fmtBytes=b=>{if(!b||b<0)return '0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1024&&i<u.length-1){b/=1024;i++;}return (i>=2?b.toFixed(1):Math.round(b))+' '+u[i];};
+ const fmtRate=bps=>{if(!bps||bps<1024)return Math.round(bps||0)+' B/s';if(bps<1048576)return (bps/1024).toFixed(1)+' KB/s';return (bps/1048576).toFixed(2)+' MB/s';};
+ const fmtUp=s=>{const d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);return (d?d+'d ':'')+(h?h+'h ':'')+m+'m';};
+ const setBar=(id,p)=>{const el=document.getElementById(id);if(!el)return;el.style.width=Math.max(0,Math.min(100,p||0))+'%';el.classList.toggle('warn',p>=75&&p<90);el.classList.toggle('crit',p>=90);};
+ const hwGrid=$('#stgServerHw',app);
  const sysMonitor=$('#sysMonitor',app);
- if(sysMonitor){
-  const fmtBytes=b=>{if(!b||b<0)return '0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1024&&i<u.length-1){b/=1024;i++;}return (i>=2?b.toFixed(1):Math.round(b))+' '+u[i];};
-  const fmtRate=bps=>{if(!bps||bps<1024)return Math.round(bps||0)+' B/s';if(bps<1048576)return (bps/1024).toFixed(1)+' KB/s';return (bps/1048576).toFixed(2)+' MB/s';};
-  const fmtUp=s=>{const d=Math.floor(s/86400),h=Math.floor((s%86400)/3600),m=Math.floor((s%3600)/60);return (d?d+'d ':'')+(h?h+'h ':'')+m+'m';};
-  const setBar=(id,p)=>{const el=document.getElementById(id);if(!el)return;el.style.width=Math.max(0,Math.min(100,p||0))+'%';el.classList.toggle('warn',p>=75&&p<90);el.classList.toggle('crit',p>=90);};
-  const poll=()=>{
-   if(!document.getElementById('sysMonitor')){if(settingsTimer){clearInterval(settingsTimer);settingsTimer=null;}return;}
-   fetch('/api/system/stats/',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
-    if(!d)return;
-    $('#sysCpuVal').textContent=d.cpu_pct+'%';setBar('sysCpuBar',d.cpu_pct);
-    $('#sysCpuMeta').textContent=d.cores+' CPU cores';$('#sysLoad').textContent='Load: '+(d.load?d.load[0]:0);
-    $('#sysTemp').textContent=d.temp_c!=null?(d.temp_c+' °C'):'Active';
-    $('#sysRamVal').textContent=d.mem_pct+'%';setBar('sysRamBar',d.mem_pct);
-    $('#sysRamMeta').textContent=fmtBytes(d.mem_used)+' / '+fmtBytes(d.mem_total);$('#sysSwap').textContent='Swap: '+fmtBytes(d.swap_used);
-    $('#sysNetIface').textContent=(d.ifaces&&d.ifaces.length)?d.ifaces.slice(0,2).join(', '):'LAN';
-    $('#sysNetRx').textContent=fmtRate(d.net_rx_bps);$('#sysNetTx').textContent=fmtRate(d.net_tx_bps);
-    $('#sysNetRxTot').textContent='Total: '+fmtBytes(d.net_rx_total);$('#sysNetTxTot').textContent='Total: '+fmtBytes(d.net_tx_total);
-    $('#sysDiskVal').textContent=d.disk_pct+'%';setBar('sysDiskBar',d.disk_pct);
-    $('#sysDiskMeta').textContent=fmtBytes(d.disk_used)+' / '+fmtBytes(d.disk_total);$('#sysDiskFree').textContent='Free: '+fmtBytes(d.disk_free);
-    $('#sysUptime').textContent=fmtUp(d.uptime_sec||0);
-   }).catch(()=>{});
-  };
-  poll();
-  settingsTimer=setInterval(poll,2000);
+ const pollHardware=()=>{
+  if(!hwGrid||!document.getElementById('stgServerHw'))return;
+  fetch('/api/server/hardware/',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
+   if(!d)return;
+   const speed=d.cpu_freq_ghz!=null?(d.cpu_freq_ghz.toFixed(2)+' GHz'):'Clock unavailable';
+   $('#hwCpuSpeed').textContent=`${speed} · ${d.cores} core${d.cores===1?'':'s'}`;
+   $('#hwCpuPct').textContent=`${d.cpu_pct}%`;setBar('hwCpuBar',d.cpu_pct);
+   $('#hwLoad').textContent=`Load ${d.load?d.load[0]:0}`;
+   $('#hwCpuModel').textContent=d.cpu_model||'';
+   $('#hwRamPct').textContent=`${d.mem_pct}%`;setBar('hwRamBar',d.mem_pct);
+   $('#hwRamMeta').textContent=`${fmtBytes(d.mem_used)} / ${fmtBytes(d.mem_total)}`;
+   $('#hwRamSwap').textContent=d.swap_total?`Swap ${fmtBytes(d.swap_used)}`:'System memory';
+   $('#hwDiskPct').textContent=`${d.disk_pct}%`;setBar('hwDiskBar',d.disk_pct);
+   $('#hwDiskMeta').textContent=`${fmtBytes(d.disk_used)} / ${fmtBytes(d.disk_total)}`;
+   $('#hwDiskFree').textContent=`${fmtBytes(d.disk_free)} free`;
+   if(d.temp_c!=null){
+    $('#hwTempVal').textContent=`${d.temp_c} °C`;
+    $('#hwTempStatus').textContent='CPU thermal sensor';
+    setBar('hwTempBar',Math.min(100,d.temp_c));
+   }else{
+    $('#hwTempVal').textContent='N/A';
+    $('#hwTempStatus').textContent=`Sensor unavailable on ${d.platform||'host'}`;
+    setBar('hwTempBar',0);
+   }
+   $('#hwUptime').textContent=d.uptime_sec?`Uptime ${fmtUp(d.uptime_sec)}`:'Uptime --';
+  }).catch(()=>{});
+ };
+ // Staff live system telemetry inside Storage tab
+ const pollAdmin=()=>{
+  if(!sysMonitor||!document.getElementById('sysMonitor'))return;
+  fetch('/api/system/stats/',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
+   if(!d)return;
+   $('#sysCpuVal').textContent=d.cpu_pct+'%';setBar('sysCpuBar',d.cpu_pct);
+   $('#sysCpuMeta').textContent=d.cores+' CPU cores';$('#sysLoad').textContent='Load: '+(d.load?d.load[0]:0);
+   $('#sysTemp').textContent=d.temp_c!=null?(d.temp_c+' °C'):'Active';
+   $('#sysRamVal').textContent=d.mem_pct+'%';setBar('sysRamBar',d.mem_pct);
+   $('#sysRamMeta').textContent=fmtBytes(d.mem_used)+' / '+fmtBytes(d.mem_total);$('#sysSwap').textContent='Swap: '+fmtBytes(d.swap_used);
+   $('#sysNetIface').textContent=(d.ifaces&&d.ifaces.length)?d.ifaces.slice(0,2).join(', '):'LAN';
+   $('#sysNetRx').textContent=fmtRate(d.net_rx_bps);$('#sysNetTx').textContent=fmtRate(d.net_tx_bps);
+   $('#sysNetRxTot').textContent='Total: '+fmtBytes(d.net_rx_total);$('#sysNetTxTot').textContent='Total: '+fmtBytes(d.net_tx_total);
+   $('#sysDiskVal').textContent=d.disk_pct+'%';setBar('sysDiskBar',d.disk_pct);
+   $('#sysDiskMeta').textContent=fmtBytes(d.disk_used)+' / '+fmtBytes(d.disk_total);$('#sysDiskFree').textContent='Free: '+fmtBytes(d.disk_free);
+   $('#sysUptime').textContent=fmtUp(d.uptime_sec||0);
+  }).catch(()=>{});
+ };
+ if(hwGrid||sysMonitor){
+  pollHardware();pollAdmin();
+  settingsTimer=setInterval(()=>{
+   if(!document.getElementById('stgServerHw')&&!document.getElementById('sysMonitor')){clearInterval(settingsTimer);settingsTimer=null;return;}
+   pollHardware();pollAdmin();
+  },3000);
  }
 }
 function init(){

@@ -195,6 +195,25 @@ class MediaServerTests(TestCase):
         self.assertNotIn('/favorites/',sidebar)
         self.assertNotIn('/history/',sidebar)
         self.assertNotIn('/logout/',sidebar)
+
+    def test_server_hardware_endpoint_and_settings_tab(self):
+        self.client.logout()
+        self.assertEqual(self.client.get('/api/server/hardware/').status_code,302)
+        self.client.force_login(self.a)
+        res=self.client.get('/api/server/hardware/')
+        self.assertEqual(res.status_code,200)
+        data=res.json()
+        for key in ('platform','cpu_pct','cpu_freq_ghz','cpu_model','cores','load','temp_c','mem_total','mem_used','mem_pct','disk_total','disk_used','disk_free','disk_pct','uptime_sec'):
+            self.assertIn(key,data)
+        self.assertGreaterEqual(data['cores'],1)
+        self.assertGreater(data['disk_total'],0)
+        # Admin-only fields stay excluded from the general hardware endpoint.
+        self.assertNotIn('services',data)
+        self.assertNotIn('hotspot',data)
+        self.assertNotIn('media_counts',data)
+        settings_res=self.client.get('/settings/')
+        self.assertContains(settings_res,'data-stg-tab="server"')
+        self.assertContains(settings_res,'data-stg-panel="server"')
     def test_login_throttle(self):
         self.client.logout()
         for _ in range(15):self.client.post('/login/',{'username':'alice','password':'wrong'})
@@ -291,16 +310,13 @@ class MediaServerTests(TestCase):
         items=[self.media(public=True) for _ in range(25)]
         for _ in range(13):self.media(public=True,kind='short')
         for item in items:Favorite.objects.create(user=self.a,media=item)
-        for path in ('/','/library/'):
+        for path in ('/','/library/','/favorites/'):
             response=self.client.get(path)
             first_item=response.context['page'][0]
             self.assertContains(response,'id="feedSentinel"')
             self.assertContains(response,'data-has-next="true"')
             self.assertContains(response,f'data-media-id="{first_item.pk}"')
             self.assertNotContains(response,'class="pagination"')
-        favorites_response=self.client.get('/favorites/')
-        self.assertNotContains(favorites_response,'id="feedSentinel"')
-        self.assertContains(favorites_response,'class="pagination"')
 
     def test_explore_context_next_video_only_public_ready_video(self):
         current=self.media(public=True);next_item=self.media(public=True)
