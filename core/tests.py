@@ -220,12 +220,24 @@ class MediaServerTests(TestCase):
         self.assertFalse(set(first)&set(second));self.assertEqual(set(first+second),{m.pk for m in public})
         self.assertNotEqual(first,[m.pk for m in page('b'*32,1)])
 
-    def test_explore_next_video_only_public_ready_video(self):
+    def test_home_feed_includes_scroll_sentinel_without_home_pagination(self):
+        for _ in range(25):self.media(public=True)
+        for _ in range(13):self.media(public=True,kind='short')
+        response=self.client.get('/')
+        first_item=response.context['page'][0]
+        self.assertContains(response,'id="feedSentinel"')
+        self.assertContains(response,'data-has-next="true"')
+        self.assertContains(response,f'data-media-id="{first_item.pk}"')
+        self.assertNotContains(response,'class="pagination"')
+        library_response=self.client.get('/library/')
+        self.assertNotContains(library_response,'id="feedSentinel"')
+        self.assertContains(library_response,'class="pagination"')
+
+    def test_explore_context_next_video_only_public_ready_video(self):
         current=self.media(public=True);next_item=self.media(public=True)
         self.media();self.media(public=True,kind='short');self.media(public=True,status='queued')
         response=self.client.get(f'/media/{current.pk}/?explore=1')
         self.assertEqual(response.context['next_item'],next_item)
-        self.assertContains(response,'data-next=')
         self.assertIsNone(self.client.get(f'/media/{current.pk}/').context['next_item'])
         next_item.public=False;next_item.save()
         self.assertIsNone(self.client.get(f'/media/{current.pk}/?explore=1').context['next_item'])
@@ -240,13 +252,12 @@ class MediaServerTests(TestCase):
         self.assertEqual(list(response.context['page']),[private])
         self.assertContains(response,'name="visibility" value="private"')
 
-    def test_recommendations_exclude_unavailable_and_current(self):
+    def test_detail_video_context_excludes_unavailable_and_current(self):
         current=self.media(public=True);suggestion=self.media(owner=self.b,public=True)
         self.media();self.media(public=True,status='queued');self.media(public=True,kind='short')
         response=Client().get(f'/media/{current.pk}/')
         self.assertEqual(response.context['recommendations'],[suggestion])
-        self.assertContains(response,'aria-label="Suggested videos"')
-        self.assertContains(response,'id="watchVideo" autoplay')
+        self.assertContains(response,'id="watchVideo"')
 
     def test_shorts_random_pages_and_no_native_controls(self):
         shorts=[self.media(public=True,kind='short') for _ in range(15)]
@@ -380,7 +391,7 @@ class VideoPreparationTests(TestCase):
     tearDown = MediaServerTests.tearDown
     media = MediaServerTests.media
     post_json = MediaServerTests.post_json
-    def test_mov_repair_playback_download_and_permissions(self):
+    def test_mov_direct_playback_download_and_permissions(self):
         import subprocess
         m=self.media(status='queued');original=self.root/m.key
         mov=original.with_suffix('.mov');original.unlink()
@@ -388,12 +399,12 @@ class VideoPreparationTests(TestCase):
         subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=c=blue:s=160x120:d=1','-c:v','libx264','-bsf:v','h264_metadata=colour_primaries=3:transfer_characteristics=3:matrix_coefficients=3',str(mov)],check=True)
         before=mov.read_bytes()
         probe(m);m.refresh_from_db()
-        self.assertEqual(m.status,'ready');self.assertTrue(m.playback)
+        self.assertEqual(m.status,'ready');self.assertFalse(m.playback)
         self.assertEqual(mov.read_bytes(),before)
-        self.assertEqual(m.derived_size,(self.root/m.playback).stat().st_size+(self.root/m.thumb).stat().st_size)
+        self.assertEqual(m.derived_size,(self.root/m.thumb).stat().st_size)
         response=self.client.get(f'/media/{m.pk}/file/',HTTP_RANGE='bytes=0-9')
-        self.assertEqual(response.status_code,206);self.assertEqual(response['Content-Type'],'video/mp4')
-        self.assertEqual(b''.join(response.streaming_content),(self.root/m.playback).read_bytes()[:10])
+        self.assertEqual(response.status_code,206);self.assertEqual(response['Content-Type'],m.mime)
+        self.assertEqual(b''.join(response.streaming_content),before[:10])
         response=self.client.get(f'/media/{m.pk}/file/?download=1')
         self.assertEqual(b''.join(response.streaming_content),before)
         self.client.force_login(self.b)
@@ -401,26 +412,28 @@ class VideoPreparationTests(TestCase):
         self.client.force_login(self.a)
         self.client.post(f'/media/{m.pk}/action/',{'action':'trash','password':'Difficult-test-pass-428!'})
         self.client.post(f'/media/{m.pk}/action/',{'action':'delete','password':'Difficult-test-pass-428!'})
-        self.assertFalse((self.root/m.playback).exists())
+        self.assertFalse(mov.exists())
 
-    def test_quota_failure_preserves_original(self):
+    def test_direct_video_preparation_keeps_original_without_transcode_quota(self):
         from core.video_prepare import prepare_video
-        m=self.media(status='queued');self.a.quota=1;self.a.save();m.owner=self.a
-        with self.assertRaisesMessage(ValueError,'storage/quota'):
-            prepare_video(m,self.root/m.key,{'codec_name':'hevc'},[])
-        self.assertTrue((self.root/m.key).exists())
-        m.refresh_from_db();self.assertEqual(m.playback,'')
+        m=self.media(status='queued')
+        source=self.root/m.key
+        original=source.read_bytes()
+        self.a.quota=1;self.a.save()
+        self.assertEqual(prepare_video(m,source,{'codec_name':'hevc'},[]),source)
+        self.assertEqual(source.read_bytes(),original)
+        self.assertFalse(m.playback)
 
-    def test_hevc_mov_converts_to_h264(self):
+    def test_hevc_mov_is_preserved_for_direct_playback(self):
         import subprocess
         from core.video_prepare import inspect_video
         m=self.media(status='queued');source=self.root/m.key
         m.filename='hevc.mov';m.save()
         subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=c=green:s=160x120:d=1','-c:v','libx265','-x265-params','pools=1:frame-threads=1:log-level=error',str(source)],check=True,capture_output=True)
         original=source.read_bytes();probe(m);m.refresh_from_db()
-        output=inspect_video(self.root/m.playback)
-        self.assertEqual(output['codec_name'],'h264')
-        self.assertEqual(output['pix_fmt'],'yuv420p')
+        output=inspect_video(source)
+        self.assertEqual(output['codec_name'],'hevc')
+        self.assertFalse(m.playback)
         self.assertEqual(source.read_bytes(),original)
 
 

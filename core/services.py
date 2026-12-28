@@ -39,7 +39,7 @@ def guess_media_mime(filename):
     return (mimetypes.guess_type(filename or '')[0] or 'application/octet-stream')[:80]
 
 def storage_ready():
-    root=settings.STORAGE_ROOT
+    root=settings.STORAGE_ROOT.resolve()
     if not (root/settings.STORAGE_MARKER).is_file():
         raise OSError('Media drive unavailable. Run initstorage on the intended drive.')
     if settings.REQUIRE_MOUNT and not os.path.ismount(root):
@@ -142,5 +142,5 @@ def probe(media):
             video_thumbnail(media, source, target)
     if target.exists():
         if target.stat().st_size>DERIVED_RESERVE: raise ValueError('Thumbnail exceeded storage allowance')
-        media.thumb=str(target.relative_to(settings.STORAGE_ROOT));media.derived_size=target.stat().st_size + (path_for(media.playback).stat().st_size if media.playback else 0)
+        media.thumb=str(target.relative_to(storage_ready()));media.derived_size=target.stat().st_size + (path_for(media.playback).stat().st_size if media.playback else 0)
     media.status='ready';media.error='';media.save(update_fields=['playback','status','error','thumb','derived_size','duration','width','height','mime'])

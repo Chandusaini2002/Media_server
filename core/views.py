@@ -246,6 +246,7 @@ def browse(request, section='home', username=None):
             items=items.filter(playlistitem__playlist=playlist).order_by('playlistitem__id')
         else:items=items.none()
     elif private_shorts:items=items.filter(kind='short',public=False,status='ready',owner__is_active=True)
+    elif section=='short':items=public_media().filter(kind='short')
     elif section=='photo':items=items.filter(owner=request.user,kind='photo')
     else:
         if not has_explicit_seed and request.user.is_authenticated and request.user.is_active and not username:
@@ -1174,7 +1175,7 @@ def media_thumbnail_upload(request, pk):
             im = im.convert('RGB')
             im.thumbnail((640, 640))
             im.save(target, 'JPEG', quality=86)
-        item.thumb = str(target.relative_to(settings.STORAGE_ROOT))
+        item.thumb = str(target.relative_to(storage_ready()))
         pb_size = path_for(item.playback).stat().st_size if (item.playback and path_for(item.playback).is_file()) else 0
         item.derived_size = target.stat().st_size + pb_size
         item.save(update_fields=['thumb', 'derived_size'])

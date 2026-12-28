@@ -822,3 +822,57 @@ body.home-chrome #topbar .search {
  padding:10px 12px; border-radius:12px; background:var(--surface2); border:1px solid var(--line);
  font-size:13.5px;
 }
+
+body.home-chrome .media-card{
+ min-width:0;
+ overflow:hidden;
+}
+body.home-chrome .media-card.menu-open{
+ overflow:visible;
+}
+body.home-chrome .media-card .card-heading,
+body.home-chrome .media-card .card-heading h3{
+ min-width:0;
+}
+body.home-chrome .media-card .card-heading h3{
+ overflow:hidden;
+ overflow-wrap:anywhere;
+ display:-webkit-box;
+ -webkit-box-orient:vertical;
+ -webkit-line-clamp:2;
+}
+body.home-chrome .media-card>p.muted{
+ min-width:0;
+ overflow:hidden;
+ overflow-wrap:anywhere;
+ display:-webkit-box;
+ -webkit-box-orient:vertical;
+ -webkit-line-clamp:2;
+}
+.feed-sentinel{
+ grid-column:1/-1;
+ height:1px;
+}
+.feed-loading{
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:9px;
+ padding:18px;
+ color:var(--muted);
+ font-size:13px;
+}
+.feed-spinner{
+ width:14px;
+ height:14px;
+ border:2px solid currentColor;
+ border-right-color:transparent;
+ border-radius:50%;
+ animation:feed-spin .8s linear infinite;
+}
+@keyframes feed-spin{
+ to{transform:rotate(360deg)}
+}
+.feed-loading[hidden],#feedRetry[hidden]{
+ display:none!important;
+}

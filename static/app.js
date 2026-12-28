@@ -1,7 +1,7 @@
 'use strict';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const audio=$('#audioPlayer'), shell=$('#musicShell');
-let queue=[],queueIndex=0,shuffle=false,repeat=false,observer=null,activeUploads=0,uploadJobs=[],processingTimer=null;
+let queue=[],queueIndex=0,shuffle=false,repeat=false,observer=null,homeFeedObserver=null,homeFeedRequest=null,activeUploads=0,uploadJobs=[],processingTimer=null;
 const csrf=()=>$('#csrf input').value;
 const signedIn=()=>Boolean($('#main').dataset.user);
 function toast(message){const t=$('#toast');t.textContent=message;t.hidden=false;clearTimeout(t.timer);t.timer=setTimeout(()=>t.hidden=true,4500);}
@@ -15,7 +15,7 @@ async function navigate(url,push=true,options){
  if(activeUploads || uploadJobs.some(j=>j.state==='waiting')){toast('Finish or cancel the upload queue before leaving this page.');return;}
  const response=await fetch(url,options);const html=await response.text();const doc=new DOMParser().parseFromString(html,'text/html');
  const next=doc.querySelector('#main');if(!next){location.href=url;return;}
- if(observer)observer.disconnect();if(processingTimer)clearInterval(processingTimer);
+ if(observer)observer.disconnect();if(homeFeedObserver){homeFeedObserver.disconnect();homeFeedObserver=null;}if(homeFeedRequest){homeFeedRequest.abort();homeFeedRequest=null;}if(processingTimer)clearInterval(processingTimer);
  $$('#main video').forEach(v=>v.pause());
  $('#main').replaceWith(next);
  // Refresh navigation and token after account-sensitive responses.
@@ -141,11 +141,80 @@ function initFavorites(){
   $$('.favorite').forEach(b=>paintFavorite(b,ids.has(b.dataset.id)));
  }else $$('.favorite').forEach(b=>paintFavorite(b,favoriteStates.get(b.dataset.id)===true));
 }
+function initHomeFeed(){
+ const grid=$('#main .media-grid'),sentinel=$('#feedSentinel'),loading=$('#feedLoading');
+ if(!grid||!sentinel||!loading||!('IntersectionObserver' in window))return;
+ const spinner=$('.feed-spinner',loading),loadingText=$('#feedLoadingText',loading),retryButton=$('#feedRetry',loading);
+ if(!spinner||!loadingText||!retryButton)return;
+ let page=Number(sentinel.dataset.page)||1;
+ let hasNextPage=sentinel.dataset.hasNext==='true';
+ let isLoading=false;
+ const seenIds=new Set($$('.media-card',grid).map(card=>card.dataset.mediaId).filter(Boolean));
+ const feedObserver=new IntersectionObserver(entries=>{
+  if(hasNextPage&&!isLoading&&entries.some(entry=>entry.target===sentinel&&entry.isIntersecting))loadNextPage();
+ },{rootMargin:'400px'});
+ const stopObserving=()=>{
+  feedObserver.disconnect();
+  if(homeFeedObserver===feedObserver)homeFeedObserver=null;
+  sentinel.hidden=true;
+ };
+ async function loadNextPage(){
+  if(!hasNextPage||isLoading)return;
+  isLoading=true;loading.hidden=false;spinner.hidden=false;retryButton.hidden=true;loadingText.textContent='Loading more media…';
+  const nextPage=page+1;
+  const controller=new AbortController();
+  homeFeedRequest=controller;
+  const nextUrl=new URL(location.href);
+  nextUrl.searchParams.set('page',String(nextPage));
+  if(sentinel.dataset.seed)nextUrl.searchParams.set('seed',sentinel.dataset.seed);
+  try{
+   const response=await fetch(nextUrl.href,{signal:controller.signal});
+   if(!response.ok)throw new Error(`Could not load more media (${response.status}).`);
+   const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+   const nextGrid=doc.querySelector('#main .media-grid'),nextSentinel=doc.querySelector('#feedSentinel');
+   if(!nextGrid||!nextSentinel)throw new Error('Could not load more media.');
+   if(!sentinel.isConnected)return;
+   const appended=[];
+   $$('.media-card',nextGrid).forEach(card=>{
+    const id=card.dataset.mediaId;
+    if(!id||seenIds.has(id))return;
+    seenIds.add(id);
+    const nextCard=document.importNode(card,true);
+    grid.insertBefore(nextCard,sentinel);
+    appended.push(nextCard);
+   });
+   appended.forEach(card=>$$('.favorite',card).forEach(button=>paintFavorite(button,favoriteStates.get(button.dataset.id)===true)));
+   page=Number(nextSentinel.dataset.page)||nextPage;
+   hasNextPage=nextSentinel.dataset.hasNext==='true';
+   sentinel.dataset.page=String(page);
+   sentinel.dataset.hasNext=String(hasNextPage);
+   if(hasNextPage){feedObserver.unobserve(sentinel);feedObserver.observe(sentinel);}
+   else stopObserving();
+  }catch(error){
+   if(error.name!=='AbortError'){
+    spinner.hidden=true;
+    loadingText.textContent='Could not load more media.';
+    retryButton.hidden=false;
+    toast(error.message||'Could not load more media.');
+   }
+  }finally{
+   if(homeFeedRequest===controller)homeFeedRequest=null;
+   isLoading=false;
+   if(retryButton.hidden)loading.hidden=true;
+  }
+ }
+ retryButton.addEventListener('click',()=>loadNextPage());
+ if(hasNextPage){
+  homeFeedObserver=feedObserver;
+  feedObserver.observe(sentinel);
+ }else stopObserving();
+}
 function init(){
  document.body.classList.toggle('shorts-active',Boolean($('#shortFeed')));
  $('#main').classList.toggle('shorts-view',Boolean($('#shortFeed')));
  initFavorites();
  initSearch();
+ initHomeFeed();
  $$('#sidebar nav a').forEach(a=>a.classList.toggle('active',a.pathname===location.pathname));
  const video=$('#watchVideo');if(video){let last=0;
  const toggle=$('#autoNext');if(toggle){toggle.checked=localStorage.getItem('auto-next')!=='off';toggle.onchange=()=>localStorage.setItem('auto-next',toggle.checked?'on':'off');}

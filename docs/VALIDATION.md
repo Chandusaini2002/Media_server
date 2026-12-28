@@ -58,3 +58,5 @@ Added public/owner single-character suggestion isolation, inactive/deleted/queue
 
 ## v1.5 automatic video preparation
 46 Django tests passed. Added real FFmpeg H.264 reserved-metadata repair and HEVC conversion, original-byte preservation, range playback, private access, quota rejection, and playback deletion checks. Updater and migrations checked against the previous ZIP. Pi/browser testing remains required.
+
+The v1.5 entry is historical. Current processing inspects video metadata and generates thumbnails while preserving the original for direct playback; it does not transcode to H.264 or create a playback derivative. See the README for current codec guidance.
