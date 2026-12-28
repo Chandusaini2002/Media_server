@@ -79,7 +79,7 @@ function askPassword(action){
  const dialog=document.createElement('dialog');dialog.className='password-dialog';
  const title=document.createElement('h2');title.textContent=action==='delete'?'Delete permanently?':'Move to Trash?';
  const label=document.createElement('label');label.textContent='Enter your account password to confirm';
- const input=document.createElement('input');input.type='password';input.autocomplete='current-password';input.required=true;label.append(input);
+ const input=document.createElement('input');input.type='password';input.autocomplete='current-password';input.required=true;label.append(input);enhancePasswordInput(input);
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';
  const submit=document.createElement('button');submit.type='submit';submit.textContent='Confirm';submit.className='danger';
  const form=document.createElement('form');form.className='stack';form.append(title,label,cancel,submit);dialog.append(form);document.body.append(dialog);
@@ -209,11 +209,39 @@ function initHomeFeed(){
   feedObserver.observe(sentinel);
  }else stopObserving();
 }
+function enhancePasswordInput(input){
+ if(!input||input.type!=='password'||input.closest('.password-field'))return;
+ const wrap=document.createElement('span');wrap.className='password-field';
+ input.parentNode.insertBefore(wrap,input);wrap.append(input);
+ const btn=document.createElement('button');
+ btn.type='button';btn.className='password-toggle';
+ const eyeOff='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+ const eyeOn='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+ const sync=shown=>{
+  btn.innerHTML=shown?eyeOff:eyeOn;
+  const text=shown?'Hide password':'Show password';
+  btn.setAttribute('aria-label',text);btn.setAttribute('aria-pressed',String(shown));btn.title=text;
+ };
+ sync(false);
+ btn.addEventListener('click',()=>{
+  const shown=input.type==='password';
+  const start=input.selectionStart,end=input.selectionEnd;
+  input.type=shown?'text':'password';
+  sync(shown);
+  input.focus({preventScroll:true});
+  if(start!==null&&end!==null){try{input.setSelectionRange(start,end);}catch{}}
+ });
+ wrap.append(btn);
+}
+function initPasswordToggles(){
+ $$('#main input[type="password"]').forEach(enhancePasswordInput);
+}
 function init(){
  document.body.classList.toggle('shorts-active',Boolean($('#shortFeed')));
  $('#main').classList.toggle('shorts-view',Boolean($('#shortFeed')));
  initFavorites();
  initSearch();
+ initPasswordToggles();
  initHomeFeed();
  $$('#sidebar nav a').forEach(a=>a.classList.toggle('active',a.pathname===location.pathname));
  const video=$('#watchVideo');if(video){let last=0;
