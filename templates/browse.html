@@ -47,15 +47,6 @@
    <span class="pu-label">All Files{% if category_counts %} ({{ category_counts.files }}){% endif %}</span>
   </a>
  </nav>
- <div class="pu-quick-upload">
-  <span class="pu-qu-label">↑ Quick Upload:</span>
-  <a class="pu-qu-pill" href="/upload/?kind=video">🎬 Video</a>
-  <a class="pu-qu-pill" href="/upload/?kind=short">⚡ Reel / Short</a>
-  <a class="pu-qu-pill" href="/upload/?kind=music">🎵 Music</a>
-  <a class="pu-qu-pill" href="/upload/?kind=photo">🖼️ Photo</a>
-  <a class="pu-qu-pill" href="/upload/?kind=app">📦 App</a>
-  <a class="pu-qu-pill" href="/upload/?kind=file">📄 File / Doc</a>
- </div>
  {% if q %}<p class="search-summary">Results for <strong>"{{ q }}"</strong> in <strong>{{ tab|upper }}</strong> · {{ page.paginator.count }} item{{ page.paginator.count|pluralize }}</p>{% endif %}
 </section>
 
@@ -171,7 +162,7 @@
 <p>{% if private_shorts %}Your ready private Shorts and Shorts shared with you appear here.{% else %}Upload a short video and publish it to start the feed.{% endif %}</p>
 
 </div>{% endfor %}</div>
-{% else %}<div class="media-grid">{% for item in page %}<article class="media-card"{% if section == 'home' %} data-media-id="{{ item.pk }}"{% endif %}>
+{% else %}<div class="media-grid">{% for item in page %}<article class="media-card"{% if section == 'home' or section == 'library' %} data-media-id="{{ item.pk }}"{% endif %}>
 <a class="cover {{ item.kind }}" {% if not item.deleted %}{% if item.kind == 'video' %}href="/videos/?play={{ item.pk }}" data-native{% elif item.kind == 'short' %}href="/shorts/?play={{ item.pk }}" data-native{% elif item.kind == 'music' %}href="/music/?play={{ item.pk }}" data-native{% elif item.kind == 'photo' %}href="/images/" data-native{% elif item.kind == 'app' %}href="/apps/#srv-{{ item.pk }}" data-native{% else %}href="{% url 'detail' item.pk %}"{% endif %}{% else %}href="#"{% endif %}>{% if item.thumb and not item.deleted %}<img loading="lazy" src="{% url 'thumb' item.pk %}" alt="{{ item.title }}">{% elif item.kind == 'photo' and item.status == 'ready' and not item.deleted %}<img loading="lazy" src="{% url 'stream' item.pk %}" alt="{{ item.title }}">{% elif item.kind == 'video' or item.kind == 'short' %}{% if item.status == 'ready' and not item.deleted %}<video muted playsinline preload="metadata" src="{% url 'stream' item.pk %}#t=0.5" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"></video>{% else %}<span class="cover-symbol">▶</span>{% endif %}{% else %}<span class="cover-symbol">{% if item.kind == 'music' %}♫{% elif item.kind == 'photo' %}▧{% elif item.kind == 'app' %}⊞{% elif item.kind == 'file' %}📄{% elif item.kind == 'short' %}ϟ{% else %}▶{% endif %}</span>{% endif %}<span class="type-tag">{{ item.get_kind_display }} · {{ item.ext_badge }}</span>{% if item.status != 'ready' %}<span class="status-tag">{{ item.status }}</span>{% endif %}</a>
 <div class="card-heading">
 <h3><a {% if not item.deleted %}{% if item.kind == 'video' %}href="/videos/?play={{ item.pk }}" data-native{% elif item.kind == 'short' %}href="/shorts/?play={{ item.pk }}" data-native{% elif item.kind == 'music' %}href="/music/?play={{ item.pk }}" data-native{% elif item.kind == 'photo' %}href="/images/" data-native{% elif item.kind == 'app' %}href="/apps/#srv-{{ item.pk }}" data-native{% else %}href="{% url 'detail' item.pk %}"{% endif %}{% else %}href="#"{% endif %}>{{ item.title }}</a></h3>{% if item.owner == user %}<details>
@@ -204,7 +195,7 @@
 <h2>{% if q %}No matching results for "{{ q }}"{% else %}Room for your next favorite.{% endif %}</h2>
 <p>{% if q %}Try clicking the "All" circle above or searching a different keyword.{% elif section == 'home' %}Published videos, Shorts, images, music, apps, TXT, and files will appear here.{% else %}Your collection will appear here when you add media, apps, or files.{% endif %}</p>
 
-</div>{% endfor %}{% if section == 'home' %}<div id="feedSentinel" class="feed-sentinel" data-page="{{ page.number }}" data-has-next="{% if page.has_next %}true{% else %}false{% endif %}" data-seed="{% if request.GET.sort == 'random' or request.GET.seed %}{{ feed_seed }}{% endif %}" aria-hidden="true"></div>{% endif %}</div>{% endif %}
-{% if section == 'home' %}<div id="feedLoading" class="feed-loading" role="status" aria-live="polite" hidden><span class="feed-spinner" aria-hidden="true"></span><span id="feedLoadingText">Loading more media…</span><button id="feedRetry" class="chip" type="button" hidden>Retry</button></div>{% endif %}
-{% if section != 'home' and page.paginator.num_pages > 1 %}<nav class="pagination">{% if page.has_previous %}<a class="chip" href="{% querystring page=page.previous_page_number seed=feed_seed %}">← Previous</a>{% endif %}<span>{{ page.number }} / {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="chip" href="{% querystring page=page.next_page_number seed=feed_seed %}" {% if section == 'short' %}id="shortNext"{% endif %}>Next →</a>{% endif %}</nav>{% endif %}
+</div>{% endfor %}{% if section == 'home' or section == 'library' %}<div id="feedSentinel" class="feed-sentinel" data-page="{{ page.number }}" data-has-next="{% if page.has_next %}true{% else %}false{% endif %}" data-seed="{% if request.GET.sort == 'random' or request.GET.seed %}{{ feed_seed }}{% endif %}" aria-hidden="true"></div>{% endif %}</div>{% endif %}
+{% if section == 'home' or section == 'library' %}<div id="feedLoading" class="feed-loading" role="status" aria-live="polite" hidden><span class="feed-spinner" aria-hidden="true"></span><span id="feedLoadingText">Loading more media…</span><button id="feedRetry" class="chip" type="button" hidden>Retry</button></div>{% endif %}
+{% if section != 'home' and section != 'library' and page.paginator.num_pages > 1 %}<nav class="pagination">{% if page.has_previous %}<a class="chip" href="{% querystring page=page.previous_page_number seed=feed_seed %}">← Previous</a>{% endif %}<span>{{ page.number }} / {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="chip" href="{% querystring page=page.next_page_number seed=feed_seed %}" {% if section == 'short' %}id="shortNext"{% endif %}>Next →</a>{% endif %}</nav>{% endif %}
 {% endblock %}

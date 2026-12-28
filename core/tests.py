@@ -5,7 +5,7 @@ from django.test import TestCase, Client, override_settings
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from PIL import Image
-from .models import User, Media, Folder, Upload, Playlist, PlaylistItem, SiteSettings
+from .models import User, Media, Folder, Upload, Playlist, PlaylistItem, Favorite, SiteSettings
 from .services import probe, usage, DERIVED_RESERVE
 
 class MediaServerTests(TestCase):
@@ -220,18 +220,20 @@ class MediaServerTests(TestCase):
         self.assertFalse(set(first)&set(second));self.assertEqual(set(first+second),{m.pk for m in public})
         self.assertNotEqual(first,[m.pk for m in page('b'*32,1)])
 
-    def test_home_feed_includes_scroll_sentinel_without_home_pagination(self):
-        for _ in range(25):self.media(public=True)
+    def test_home_and_library_include_scroll_sentinel_without_pagination(self):
+        items=[self.media(public=True) for _ in range(25)]
         for _ in range(13):self.media(public=True,kind='short')
-        response=self.client.get('/')
-        first_item=response.context['page'][0]
-        self.assertContains(response,'id="feedSentinel"')
-        self.assertContains(response,'data-has-next="true"')
-        self.assertContains(response,f'data-media-id="{first_item.pk}"')
-        self.assertNotContains(response,'class="pagination"')
-        library_response=self.client.get('/library/')
-        self.assertNotContains(library_response,'id="feedSentinel"')
-        self.assertContains(library_response,'class="pagination"')
+        for item in items:Favorite.objects.create(user=self.a,media=item)
+        for path in ('/','/library/'):
+            response=self.client.get(path)
+            first_item=response.context['page'][0]
+            self.assertContains(response,'id="feedSentinel"')
+            self.assertContains(response,'data-has-next="true"')
+            self.assertContains(response,f'data-media-id="{first_item.pk}"')
+            self.assertNotContains(response,'class="pagination"')
+        favorites_response=self.client.get('/favorites/')
+        self.assertNotContains(favorites_response,'id="feedSentinel"')
+        self.assertContains(favorites_response,'class="pagination"')
 
     def test_explore_context_next_video_only_public_ready_video(self):
         current=self.media(public=True);next_item=self.media(public=True)

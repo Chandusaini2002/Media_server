@@ -19,7 +19,6 @@
     </div>
     <div class="pro-quota-actions">
       <a class="chip" href="/library/">▣ My Library</a>
-      <a class="chip" href="/upload/">↑ Upload</a>
       {% if user.is_staff %}<a class="chip" href="/server-status/">🖥 Server Status</a>{% endif %}
       <form method="post" action="/logout/" data-native style="display:inline;">
         {% csrf_token %}
